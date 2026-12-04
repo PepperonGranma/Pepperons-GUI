@@ -1,6 +1,6 @@
 {
   "name": "pepperons-gui",
-  "version": "1.5.0",
+  "version": "1.5.1",
   "private": true,
   "description": "Your Android control room: mirror, tune, record, and command scrcpy without memorizing every flag",
   "license": "Apache-2.0",

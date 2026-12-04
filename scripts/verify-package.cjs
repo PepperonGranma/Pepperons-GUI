@@ -41,8 +41,16 @@ for (const [source, packaged] of requiredLegalFiles) {
   assert(fs.readFileSync(path.join(unpacked, packaged)).equals(fs.readFileSync(path.join(root, source))), `Missing or stale packaged legal file: ${packaged}`)
 }
 assert.equal(normalizedText(fs.readFileSync(path.join(unpacked, 'LICENSE.electron.txt'))), normalizedText(fs.readFileSync(path.join(root, 'node_modules/electron/LICENSE'))), 'Electron runtime license differs from the pinned package')
+// The packaged collection must be the one the pinned Electron ships. Its size is not a
+// measure: from Electron 45 (about 5.7 MB, down from 20 MB) Chromium lists only the
+// components of the target platform, without Android-only, macOS-only or build tooling.
 const chromiumNotices = fs.readFileSync(path.join(unpacked, 'LICENSES.chromium.html'), 'utf8')
-assert(chromiumNotices.length > 10_000_000, 'Chromium notice collection is unexpectedly incomplete')
+assert.equal(chromiumNotices, fs.readFileSync(path.join(root, 'node_modules/electron/dist/LICENSES.chromium.html'), 'utf8'), 'Chromium notice collection differs from the pinned Electron distribution')
+const noticeTitles = new Set([...chromiumNotices.matchAll(/<span class="title">([^<]*)<\/span>/g)].map(match => match[1].trim()))
+assert(noticeTitles.size > 400, 'Chromium notice collection is unexpectedly incomplete')
+for (const component of ['V8 JavaScript Engine', 'Skia', 'ffmpeg', 'BoringSSL', 'zlib', 'Node.js']) {
+  assert(noticeTitles.has(component), `${component} notice is missing from the Electron notice collection`)
+}
 assert(chromiumNotices.includes('Node.js is licensed for use as follows:'), 'Node.js notice is missing from the Electron notice collection')
 assert.equal(normalizedText(asar.extractFile(archive, path.normalize('node_modules/adm-zip/LICENSE'))), normalizedText(fs.readFileSync(path.join(root, 'licenses/adm-zip-MIT.txt'))), 'adm-zip license differs from reviewed copy')
 for (const [dependency, notice] of [['react', 'react-MIT.txt'], ['react-dom', 'react-MIT.txt'], ['scheduler', 'react-MIT.txt'], ['lucide-react', 'lucide-ISC.txt']]) {
