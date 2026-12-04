@@ -78,6 +78,9 @@ async function checkMainLifecycle(acquired) {
   assert.equal(window.loads, 1, 'Duplicate launch reloaded the existing renderer')
   app.emit('activate')
   assert.equal(windows.length, 1)
+  // End the fake app's life as a real quit does, which also stops the device-poll timer
+  // that would otherwise keep this test process running.
+  app.emit('quit')
 }
 
 async function main() {
