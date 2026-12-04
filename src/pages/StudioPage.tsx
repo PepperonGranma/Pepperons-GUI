@@ -30,7 +30,7 @@ export function StudioPage(props: PageBaseProps & {
   const updateAvailable = Boolean(runtime && isNewerVersion(runtime.latestVersion, runtime.installedVersion))
   const managedRuntime = runtime?.source === 'managed'
   // A phone that left with auto-reconnect off ended its session; only a running or waiting one blocks an update.
-  const sessionBusy = sessionActive(session, config.autoReconnect)
+  const sessionBusy = sessionActive(session)
   const [dismissedUpdate, setDismissedUpdate] = useState(() => { try { return localStorage.getItem(DISMISSED_UPDATE_KEY) || '' } catch { return '' } })
   const dismissUpdate = () => {
     const version = runtime?.latestVersion || ''
@@ -61,7 +61,7 @@ export function StudioPage(props: PageBaseProps & {
       <div className="dashboard-header-actions">
         <span className={`session-status status-${session.status}`}><i />{stateLabel}</span>
         {session.status === 'error' && <button className="secondary retry-button" onClick={() => { api.retry().catch((error) => addLog('error', `Retry failed: ${error instanceof Error ? error.message : String(error)}`)) }}><RefreshCw size={15} />Retry</button>}
-        <SessionButton session={session} autoReconnect={config.autoReconnect} canStart={Boolean(runtime?.installed && usableDevice)} onClick={onToggleSession} />
+        <SessionButton session={session} canStart={Boolean(runtime?.installed && usableDevice)} onClick={onToggleSession} />
       </div>
     </header>
 
@@ -82,7 +82,7 @@ export function StudioPage(props: PageBaseProps & {
     </section>}
 
     <div className="overview-grid">
-      <ConnectionVisual device={device} session={session} action={<SessionButton session={session} autoReconnect={config.autoReconnect} canStart={Boolean(runtime?.installed && usableDevice)} onClick={onToggleSession} className="connection-go-live" />} />
+      <ConnectionVisual device={device} session={session} action={<SessionButton session={session} canStart={Boolean(runtime?.installed && usableDevice)} onClick={onToggleSession} className="connection-go-live" />} />
 
       <SectionCard title="Connected device" kicker="HARDWARE" icon={<Smartphone size={18} />} action={<button className="icon-button tiny" onClick={onRefresh} title="Refresh device and capabilities"><RefreshCw size={14} /></button>}>
         {device ? <div className="device-summary">
@@ -170,10 +170,10 @@ function ActivityFeed({ logs }: { logs: LogEntry[] }) {
   </SectionCard>
 }
 
-function SessionButton({ session, autoReconnect, canStart, onClick, className = '' }: {
-  session: SessionState; autoReconnect: boolean; canStart: boolean; onClick(): void; className?: string
+function SessionButton({ session, canStart, onClick, className = '' }: {
+  session: SessionState; canStart: boolean; onClick(): void; className?: string
 }) {
-  const active = session.running || sessionActive(session, autoReconnect)
+  const active = session.running || sessionActive(session)
   // Stopping an active session must stay possible even while its phone is unplugged.
   const disabled = session.status === 'stopping' || (!active && !canStart)
   const label = session.status === 'live' ? 'Stop Mirroring'

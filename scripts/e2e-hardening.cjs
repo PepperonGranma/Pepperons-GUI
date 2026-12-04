@@ -212,6 +212,7 @@ async function main() {
     await evaluate(`window.scrcpyStudio.reportDevicePresence(${JSON.stringify(serial)},false)`)
     await wait(`(async()=>{const s=await window.scrcpyStudio.getSessionState();return s.status==='disconnected'&&!s.running&&!s.pid})()`, 'simulated disconnect')
     assert.equal(scrcpyProcessCount(), 0, 'Disconnect left scrcpy running')
+    assert.equal((await state()).awaitingDevice, true, 'A disconnect with reconnect on is not reported as waiting for the phone')
     await evaluate(`window.scrcpyStudio.reportDevicePresence(${JSON.stringify(serial)},true)`)
     current = await waitLive()
     assert.deepEqual([...current.desiredArgs].sort(), [...desiredBeforeDisconnect].sort(), 'Reconnect lost desired configuration')
@@ -227,8 +228,17 @@ async function main() {
     await delay(1_500)
     const disabledState = await state()
     assert.equal(disabledState.status, 'disconnected', 'Reconnect-disabled session restarted automatically')
+    assert.equal(disabledState.awaitingDevice, false, 'An ended session is reported as waiting for the phone')
     assert.equal(disabledState.generation, disabledGeneration, 'Reconnect-disabled session entered a retry loop')
     assert.equal(scrcpyProcessCount(), 0, 'Reconnect-disabled session left a process')
+    // Turning auto-reconnect on afterwards must not bring an ended session back.
+    await evaluate(`window.scrcpyStudio.applyConfig({args:${JSON.stringify(rapidSets[0])},autoReconnect:true,reason:'reconnect turned on after the session ended'})`)
+    await evaluate(`window.scrcpyStudio.reportDevicePresence(${JSON.stringify(serial)},true)`)
+    await delay(1_500)
+    const endedState = await state()
+    assert.equal(endedState.status, 'disconnected', 'An ended session restarted after auto-reconnect was turned on')
+    assert.equal(endedState.awaitingDevice, false, 'Turning auto-reconnect on revived an ended session')
+    assert.equal(scrcpyProcessCount(), 0, 'An ended session started scrcpy after auto-reconnect was turned on')
     await evaluate(`Promise.allSettled([
       window.scrcpyStudio.start({args:${JSON.stringify(rapidSets[0])},autoReconnect:true,reason:'disconnect during start'}),
       window.scrcpyStudio.reportDevicePresence(${JSON.stringify(serial)},false)
@@ -238,7 +248,7 @@ async function main() {
     await waitLive('--max-fps=55')
     await evaluate(`window.scrcpyStudio.stop()`)
     await waitStopped()
-    console.log('DISCONNECT_RECOVERY', JSON.stringify({ autoReconnect: 'recovered once', duringStart: 'recovered once', disabled: 'stayed disconnected without retry loop' }))
+    console.log('DISCONNECT_RECOVERY', JSON.stringify({ autoReconnect: 'recovered once', duringStart: 'recovered once', disabled: 'stayed disconnected without retry loop', reconnectTurnedOnAfterEnd: 'stayed ended' }))
 
     const expectRuntimeFailure = async (label, args) => {
       await evaluate(`window.scrcpyStudio.start({args:${JSON.stringify(args)},autoReconnect:false,reason:${JSON.stringify(label)}})`)

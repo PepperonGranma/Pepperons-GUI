@@ -49,6 +49,8 @@ export interface SessionState {
   activeSerial?: string
   recordingPath?: string
   reason?: string
+  // Disconnected and waiting to reconnect when the phone returns.
+  awaitingDevice?: boolean
 }
 
 export interface DeviceHardwareInfo {

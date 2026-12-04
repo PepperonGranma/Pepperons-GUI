@@ -356,12 +356,15 @@ function emitLog(level, text) {
 }
 
 function updateSession(patch) {
+  const status = patch.status || sessionState.status
   sessionState = {
     ...sessionState,
     ...patch,
     generation: desiredGeneration,
     desiredArgs: [...desiredArgs],
     appliedArgs: [...appliedArgs],
+    // A disconnected session either waits for its phone or ended when the phone left.
+    awaitingDevice: status === 'disconnected' && sessionIntent,
   }
   safeSend('scrcpy:state', sessionState)
   refreshTray()
@@ -552,7 +555,11 @@ async function launchDesired(reason) {
       let devicePresent = true
       try { devicePresent = (await listDevices()).some((device) => device.serial === selected.serial && device.usable) } catch {}
       if (activeSession) return
-      if (sessionIntent && reconnectEnabled && !devicePresent) {
+      // scrcpy usually notices an unplugged phone before the device poll does. That ends
+      // the session the same way as the poll would: as a disconnect, not a crash.
+      if (!devicePresent) {
+        sessionIntent = sessionIntent && reconnectEnabled
+        if (!sessionIntent) await restoreLiveOverrides()
         updateSession({ running: false, status: 'disconnected', pid: undefined, code, stoppedAt: Date.now(), error: 'The selected Android device disconnected.' })
       } else {
         sessionIntent = false
@@ -1029,8 +1036,9 @@ function registerIpc() {
         return updateSession({ running: false, status: 'disconnected', pid: undefined, error: 'The selected Android device disconnected.', activeSerial: serial })
       })
     }
-    if (present && reconnectEnabled && sessionState.status === 'disconnected') {
-      sessionIntent = true
+    // Only a session still waiting for its phone reconnects. One that ended when the
+    // phone left stays ended, even if auto-reconnect has been turned on since.
+    if (present && reconnectEnabled && sessionIntent && sessionState.status === 'disconnected') {
       return enqueueLifecycle(() => reconcileDesired('device reconnected'))
     }
     return sessionState

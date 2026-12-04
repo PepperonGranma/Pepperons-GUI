@@ -157,7 +157,8 @@ export default function App() {
   const sessionRef = useRef(session)
   const previousConfig = useRef(config)
   const previousDesiredArgs = useRef(buildArgs(config))
-  const previousDeviceStates = useRef<Map<string, string>>(new Map())
+  // Null until the first device listing; an empty map is a listing that found no phones.
+  const previousDeviceStates = useRef<Map<string, string> | null>(null)
   const previousSessionStatus = useRef(session.status)
   const devicesRef = useRef(devices)
   const failedDeviceLists = useRef(0)
@@ -193,12 +194,15 @@ export default function App() {
     const currentConfig = configRef.current
     // While a session runs or waits for its phone to return, a missing phone is not a
     // reason to pick another one: that would move the mirror to a different device.
-    const idle = !sessionActive(sessionRef.current, currentConfig.autoReconnect)
+    const idle = !sessionActive(sessionRef.current)
     if (usable.length && (!currentConfig.serial || (idle && !next.some((device) => device.serial === currentConfig.serial)))) {
       setConfig((current) => ({ ...current, serial: usable[0].serial }))
     }
+    // The first listing only records what is attached: a phone that was already there
+    // when the app opened neither starts mirroring nor counts as having reconnected.
+    // After that, a phone plugged in when none were attached is newly present too.
     const previous = previousDeviceStates.current
-    if (previous.size) {
+    if (previous) {
       // The session's own phone is reported too: with --select-usb, --select-tcpip or
       // --tcpip, scrcpy may have picked a phone other than the one selected here.
       for (const serial of new Set([currentConfig.serial, sessionRef.current.activeSerial])) {
@@ -254,6 +258,7 @@ export default function App() {
       if (next.status !== previousSessionStatus.current) {
         if (next.status === 'live') addLog('success', `Mirroring active${next.pid ? ` (PID ${next.pid})` : ''}.`)
         else if (next.status === 'error') addLog('error', next.error || 'The Scrcpy session failed.')
+        else if (next.status === 'disconnected') addLog('info', next.awaitingDevice ? 'The phone disconnected. Mirroring resumes when it is back.' : 'The phone disconnected. Mirroring ended.')
         previousSessionStatus.current = next.status
       }
     })
@@ -371,7 +376,7 @@ export default function App() {
 
   async function toggleSession() {
     try {
-      if (sessionActive(session, config.autoReconnect)) {
+      if (sessionActive(session)) {
         await api.stop()
         addLog('info', session.status === 'disconnected' ? 'Reconnect cancelled.' : 'Stop requested…')
       } else {
