@@ -20,6 +20,7 @@ import { StudioPage } from './pages/StudioPage'
 import { VideoPage } from './pages/VideoPage'
 import { normalizeConfig, profileDescription, parseProfiles, readProfiles, PROFILE_NAME_LIMIT, mergeProfiles } from './profiles'
 import { QuickStarterGuide } from './QuickStarterGuide'
+import { planDeviceChanges } from './device-changes.mjs'
 import { sessionActive } from './session'
 import { StartupLoader } from './StartupLoader'
 import type { AppSettings, Device, DeviceCapabilities, LiveSettingChange, LogEntry, NavId, RuntimeStatus, SavedProfile, SessionState, StudioConfig, ThemeSettings } from './types'
@@ -190,39 +191,28 @@ export default function App() {
       next = []
     }
     setDevices(next)
-    const usable = next.filter((device) => device.usable !== false && device.state === 'device')
     const currentConfig = configRef.current
-    // While a session runs or waits for its phone to return, a missing phone is not a
-    // reason to pick another one: that would move the mirror to a different device.
-    const idle = !sessionActive(sessionRef.current)
-    if (usable.length && (!currentConfig.serial || (idle && !next.some((device) => device.serial === currentConfig.serial)))) {
-      setConfig((current) => ({ ...current, serial: usable[0].serial }))
+    const plan = planDeviceChanges({
+      previous: previousDeviceStates.current,
+      devices: next,
+      selectedSerial: currentConfig.serial,
+      sessionSerial: sessionRef.current.activeSerial,
+      idle: !sessionActive(sessionRef.current),
+      autoStart: currentConfig.autoStartOnConnect && Boolean(runtimeRef.current?.installed),
+    })
+    previousDeviceStates.current = plan.states
+    const selected = plan.select
+    if (selected) setConfig((current) => ({ ...current, serial: selected }))
+    for (const { serial, present } of plan.presence) api.reportDevicePresence(serial, present).catch(() => undefined)
+    if (plan.autoStart) {
+      const nextConfig = { ...currentConfig, serial: plan.autoStart }
+      setConfig(nextConfig)
+      // The same fallbacks and checks as a manual start; this device has not been inspected yet.
+      const runtimeConfig = effectiveConfig(nextConfig, null, supportsHwdec(runtimeRef.current))
+      const issue = configurationIssue(runtimeConfig, null)
+      if (issue) addLog('error', `Auto-start skipped: ${issue}`)
+      else api.start({ args: buildArgs(runtimeConfig), liveChanges: liveSettings(nextConfig), autoReconnect: nextConfig.autoReconnect, reason: 'device connected' }).catch((error) => addLog('error', error.message))
     }
-    // The first listing only records what is attached: a phone that was already there
-    // when the app opened neither starts mirroring nor counts as having reconnected.
-    // After that, a phone plugged in when none were attached is newly present too.
-    const previous = previousDeviceStates.current
-    if (previous) {
-      // The session's own phone is reported too: with --select-usb, --select-tcpip or
-      // --tcpip, scrcpy may have picked a phone other than the one selected here.
-      for (const serial of new Set([currentConfig.serial, sessionRef.current.activeSerial])) {
-        if (!serial) continue
-        const wasPresent = previous.get(serial) === 'device'
-        const isPresent = next.some((device) => device.serial === serial && device.state === 'device')
-        if (wasPresent !== isPresent) api.reportDevicePresence(serial, isPresent).catch(() => undefined)
-      }
-      const newlyUsable = usable.find((device) => previous.get(device.serial) !== 'device')
-      if (newlyUsable && currentConfig.autoStartOnConnect && runtimeRef.current?.installed && idle) {
-        const nextConfig = { ...currentConfig, serial: newlyUsable.serial }
-        setConfig(nextConfig)
-        // The same fallbacks and checks as a manual start; this device has not been inspected yet.
-        const runtimeConfig = effectiveConfig(nextConfig, null, supportsHwdec(runtimeRef.current))
-        const issue = configurationIssue(runtimeConfig, null)
-        if (issue) addLog('error', `Auto-start skipped: ${issue}`)
-        else api.start({ args: buildArgs(runtimeConfig), liveChanges: liveSettings(nextConfig), autoReconnect: nextConfig.autoReconnect, reason: 'device connected' }).catch((error) => addLog('error', error.message))
-      }
-    }
-    previousDeviceStates.current = new Map(next.map((device) => [device.serial, device.state]))
     return next
   }, [addLog])
 
