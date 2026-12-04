@@ -376,8 +376,16 @@ function updateSession(patch) {
 
 function enqueueLifecycle(task) {
   const operation = lifecycleQueue.then(task)
-  lifecycleQueue = operation.catch((error) => {
+  lifecycleQueue = operation.catch(async (error) => {
     emitLog('error', error.message || String(error))
+    // A step that failed with nothing running, such as a launch that found no phone,
+    // ends the session as a scrcpy exit with an error does. Otherwise a later unplug
+    // and replug, or a settings change, would start mirroring on its own.
+    if (!activeSession) {
+      sessionIntent = false
+      // Never let this handler fail: the queue would stay rejected and skip every later step.
+      try { await restoreLiveOverrides() } catch {}
+    }
     updateSession({ running: false, status: 'error', error: error.message || String(error) })
   })
   return operation

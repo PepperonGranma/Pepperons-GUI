@@ -284,6 +284,21 @@ async function main() {
       display: await expectRuntimeFailure('unavailable display', failureBase.map((arg) => arg === '--video-source=display' ? '--display-id=2147483647' : arg).filter((arg) => !arg.startsWith('--video-source='))),
       camera: await expectRuntimeFailure('invalid camera', [`--serial=${serial}`, '--video-source=camera', '--camera-id=pepperon-missing-camera', '--no-audio']),
     }
+    // A start that fails before scrcpy runs (no such phone) ends the session: that phone
+    // reported gone, or a settings change, must not bring it back.
+    const missingPhone = 'pepperon-missing-phone'
+    const missingArgs = [`--serial=${missingPhone}`, '--no-audio', '--max-size=800']
+    await evaluate(`window.scrcpyStudio.start(${JSON.stringify({ args: missingArgs, autoReconnect: true, reason: 'missing phone' })}).catch(() => null)`)
+    await wait(`(async()=>{const s=await window.scrcpyStudio.getSessionState();return s.status==='error'&&!s.running&&!s.pid})()`, 'a start that found no phone')
+    const appliedAfterFailure = await evaluate(`window.scrcpyStudio.applyConfig(${JSON.stringify({ args: [...missingArgs, '--max-fps=30'], autoReconnect: true, reason: 'setting changed after a failed start' })})`)
+    assert.equal(appliedAfterFailure.restartScheduled, false, 'A settings change restarted a session whose start failed')
+    await delay(1_000)
+    await evaluate(`window.scrcpyStudio.reportDevicePresence(${JSON.stringify(missingPhone)},false)`)
+    const afterGone = await state()
+    assert.equal(afterGone.status, 'error', `A failed start became "${afterGone.status}" when its phone was reported gone`)
+    assert.equal(afterGone.awaitingDevice, false, 'A failed start waits for its phone to come back')
+    assert.equal(scrcpyProcessCount(), 0, 'A failed start left a Scrcpy process')
+    console.log('FAILED_START', JSON.stringify({ status: afterGone.status, error: afterGone.error, restartScheduled: appliedAfterFailure.restartScheduled }))
     await evaluate(`window.scrcpyStudio.start({args:${JSON.stringify(rapidSets[0])},autoReconnect:false,reason:'post-failure recovery'})`)
     await waitLive('--max-fps=55')
     await evaluate(`window.scrcpyStudio.stop()`)
