@@ -63,7 +63,8 @@ export function SectionCard({ title, kicker, icon, action, className = '', child
 
 export const RuntimeVersionContext = createContext('')
 
-const FIELD_COMMIT_DELAY_MS = 900
+// How long a typed value waits before it is committed, so a pause ends an edit.
+export const FIELD_COMMIT_DELAY_MS = 900
 
 export function Field({ label, value, onChange, placeholder, hint, suffix, disabled = false, flag }: { label: string; value: string; onChange(value: string): void; placeholder?: string; hint?: string; suffix?: string; disabled?: boolean; flag?: string }) {
   const runtimeVersion = useContext(RuntimeVersionContext)

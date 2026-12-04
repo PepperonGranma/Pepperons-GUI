@@ -36,7 +36,9 @@ async function main() {
       const row=document.querySelector('[data-command="${name}"]'), input=row?.querySelector('.option-editor input');
       if(!input)return false;
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,${JSON.stringify(value)});
-      input.dispatchEvent(new Event('input',{bubbles:true})); return true;
+      input.dispatchEvent(new Event('input',{bubbles:true}));
+      // Cards commit on Enter (or a pause), like a person finishing the value.
+      input.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true})); return true;
     })()`), `Missing ${name} editor`)
     await delay(150)
   }

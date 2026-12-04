@@ -143,7 +143,11 @@ export function parseCameras(raw, sizeRaw) {
 }
 
 export function parseDeviceList(raw) {
-  return raw.split(/\r?\n/).slice(1).map((line) => line.trim()).filter(Boolean).map((line) => {
+  const lines = raw.split(/\r?\n/).map((line) => line.trim())
+  const header = lines.findIndex((line) => /^List of devices attached/i.test(line))
+  // Devices follow the header. "* daemon not running…" and "* daemon started
+  // successfully" are adb status lines, not devices.
+  return lines.slice(header + 1).filter((line) => line && !line.startsWith('*')).map((line) => {
     const [serial, state, ...details] = line.split(/\s+/)
     const props = Object.fromEntries(details.filter((part) => part.includes(':')).map((part) => {
       const index = part.indexOf(':')

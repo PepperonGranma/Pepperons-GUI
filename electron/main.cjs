@@ -53,6 +53,10 @@ let shutdownPromise = null
 let shutdownPrepared = false
 const capabilityCache = new Map()
 const capabilityRequests = new Map()
+// Resolves once the most recently launched scrcpy has pushed and started its server.
+let launchGate = Promise.resolve()
+const LAUNCH_GATE_MS = 8000
+const SERVER_STARTED = /\[server\]\s+INFO:\s+Device:/i
 const APPLY_DEBOUNCE_MS = 250
 const PROFILE_FILE_LIMIT = 2 * 1024 * 1024
 const ZOOM_STEP = 0.5
@@ -333,7 +337,8 @@ async function listDevices() {
   const runtime = await findRuntime()
   try {
     const result = await runCapture(runtime.adbPath, ['devices', '-l'])
-    return parseDeviceList(result.output)
+    // adb writes "* daemon not running; starting now…" to stderr; only stdout lists devices.
+    return parseDeviceList(result.stdout)
   } catch {
     return []
   }
@@ -385,18 +390,40 @@ function makeRecordingSegment(args, reason) {
   return { args: next, recordingPath: segmented }
 }
 
+// scrcpy's own selector rules: "emulator-*" serials are emulators, serials with a
+// colon are TCP/IP devices and everything else is USB. --select-usb takes only USB
+// devices; --select-tcpip takes emulators and TCP/IP devices.
+function adbDeviceType(serial) {
+  return serial.startsWith('emulator-') ? 'emulator' : serial.includes(':') ? 'tcpip' : 'usb'
+}
+
 async function ensureSelectedDevice(args) {
-  const devices = await listDevices()
-  const usable = devices.filter((device) => device.usable)
   const serial = serialFromArgs(args)
+  const tcpipTarget = args.find((arg) => arg.startsWith('--tcpip='))?.slice('--tcpip='.length)
+  if (!serial && tcpipTarget) {
+    // scrcpy runs "adb connect" for this address itself, so adb does not list it yet.
+    const address = tcpipTarget.replace(/^\+/, '')
+    return { serial: /:\d+$/.test(address) ? address : `${address}:5555`, state: 'device', usable: true }
+  }
+  const devices = await listDevices()
   if (serial) {
     const selected = devices.find((device) => device.serial === serial)
     if (!selected) throw new Error(`Device ${serial} is not connected.`)
     if (!selected.usable) throw new Error(`Device ${serial} is ${selected.state}. Authorize or reconnect it before mirroring.`)
     return selected
   }
-  if (usable.length > 1) throw new Error('Multiple usable devices are connected. Select a device explicitly.')
-  if (!usable.length) throw new Error('No authorized Android device is connected.')
+  let candidates = devices
+  let scope = ''
+  if (args.includes('--select-usb')) {
+    candidates = devices.filter((device) => adbDeviceType(device.serial) === 'usb')
+    scope = ' USB'
+  } else if (args.includes('--select-tcpip')) {
+    candidates = devices.filter((device) => adbDeviceType(device.serial) !== 'usb')
+    scope = ' TCP/IP'
+  }
+  const usable = candidates.filter((device) => device.usable)
+  if (usable.length > 1) throw new Error(`Multiple usable${scope} devices are connected. Select a device explicitly.`)
+  if (!usable.length) throw new Error(`No authorized${scope} Android device is connected.`)
   return usable[0]
 }
 
@@ -464,6 +491,8 @@ async function launchDesired(reason) {
     activeSerial: selected.serial,
     recordingPath: prepared.recordingPath,
   })
+  // Capability probes push the same scrcpy server; never start while one is pushing.
+  await Promise.allSettled([...capabilityRequests.values()])
   const child = spawn(runtime.scrcpyPath, prepared.args, {
     shell: false,
     windowsHide: false,
@@ -473,10 +502,16 @@ async function launchDesired(reason) {
   const closePromise = new Promise((resolve) => { resolveClose = resolve })
   const record = { child, args: prepared.args, desiredArgs: [...desiredArgs], closePromise, resolveClose, intentional: false, recordingPath: prepared.recordingPath }
   activeSession = record
+  // Probes wait until this server has started (or the launch is clearly over).
+  let openGate
+  launchGate = new Promise((resolve) => { openGate = resolve })
+  const gateTimer = setTimeout(() => openGate(), LAUNCH_GATE_MS)
+  closePromise.then(() => { clearTimeout(gateTimer); openGate() })
   emitLog('command', formatCommand(prepared.args))
   // Only whole lines are classified, so an ERROR line split across two chunks is
   // neither missed nor shown as two fragments.
   const report = (lines) => {
+    if (lines.some((line) => SERVER_STARTED.test(line))) { clearTimeout(gateTimer); openGate() }
     const errors = lines.filter(isScrcpyError)
     emitLog('info', lines.filter((line) => !isScrcpyError(line)).join('\n'))
     if (errors.length) emitLog('error', errors.join('\n'))
@@ -492,44 +527,97 @@ async function launchDesired(reason) {
     updateSession({ running: true, status: 'live', pid: child.pid, startedAt: Date.now(), code: undefined, error: undefined, activeSerial: selected.serial, recordingPath: prepared.recordingPath })
   })
   child.on('error', (error) => emitLog('error', error.message))
-  child.on('close', async (code) => {
+  child.on('close', (code) => {
     for (const splitter of splitters) report(splitter.flush())
     record.resolveClose({ code })
     if (activeSession === record) activeSession = null
     if (record.intentional) return
-    const unexpected = code !== 0
-    let devicePresent = true
-    try { devicePresent = (await listDevices()).some((device) => device.serial === selected.serial && device.usable) } catch {}
-    if (sessionIntent && reconnectEnabled && !devicePresent) {
-      updateSession({ running: false, status: 'disconnected', pid: undefined, code, stoppedAt: Date.now(), error: 'The selected Android device disconnected.' })
-    } else {
-      sessionIntent = false
-      updateSession({ running: false, status: unexpected ? 'error' : 'offline', pid: undefined, code, stoppedAt: Date.now(), error: unexpected ? record.lastError || `Scrcpy exited with code ${code}.` : undefined })
-    }
+    // Queued with every other lifecycle step, so a session launched in the meantime
+    // is never overwritten by this stale exit.
+    enqueueLifecycle(async () => {
+      if (activeSession) return
+      const unexpected = code !== 0
+      let devicePresent = true
+      try { devicePresent = (await listDevices()).some((device) => device.serial === selected.serial && device.usable) } catch {}
+      if (activeSession) return
+      if (sessionIntent && reconnectEnabled && !devicePresent) {
+        updateSession({ running: false, status: 'disconnected', pid: undefined, code, stoppedAt: Date.now(), error: 'The selected Android device disconnected.' })
+      } else {
+        sessionIntent = false
+        await restoreLiveOverrides()
+        updateSession({ running: false, status: unexpected ? 'error' : 'offline', pid: undefined, code, stoppedAt: Date.now(), error: unexpected ? record.lastError || `Scrcpy exited with code ${code}.` : undefined })
+      }
+    }).catch(() => {})
   })
   return sessionState
 }
 
 const pendingLiveChanges = new Map()
+// Latest wanted value of each live setting, kept for sessions launched with --no-control.
+const desiredLive = new Map()
+// Device values this app changed through ADB, with what they were before, restored
+// when the session ends. Settings scrcpy was launched with are restored by scrcpy.
+const adbOverrides = new Map()
+
+// Settings that can change during a session without restarting scrcpy. Turning the
+// screen off is not one: ADB can only send KEYCODE_SLEEP, which locks the phone and
+// stops the mirror, so --turn-screen-off is applied by restarting scrcpy.
+const LIVE_SETTINGS = {
+  showTouches: { flag: '--show-touches', namespace: 'system', name: 'show_touches', on: '1', off: '0' },
+  stayAwake: { flag: '--stay-awake', namespace: 'global', name: 'stay_on_while_plugged_in', on: '7', off: '0' },
+}
+
+function recordLiveChanges(changes, { pending = true } = {}) {
+  if (!Array.isArray(changes)) return
+  for (const change of changes) {
+    if (!change || !Object.hasOwn(LIVE_SETTINGS, change.key)) continue
+    const normalized = { key: change.key, value: change.value === true }
+    desiredLive.set(normalized.key, normalized.value)
+    if (pending) pendingLiveChanges.set(normalized.key, normalized)
+  }
+}
 
 async function applyLiveSettings(changes) {
   if (!changes.length) return
-  const runtime = await findRuntime()
-  const serial = serialFromArgs(desiredArgs)
+  const serial = sessionState.activeSerial || serialFromArgs(desiredArgs)
   if (!serial) return
-  const prefix = ['-s', serial, 'shell']
+  const runtime = await findRuntime()
   for (const change of changes) {
-    let command
-    if (change.key === 'showTouches') command = [...prefix, 'settings', 'put', 'system', 'show_touches', change.value ? '1' : '0']
-    else if (change.key === 'stayAwake') command = [...prefix, 'svc', 'power', 'stayon', change.value ? 'true' : 'false']
-    else if (change.key === 'screenPower') command = [...prefix, 'input', 'keyevent', change.value ? '223' : '224']
-    if (!command) continue
+    const setting = LIVE_SETTINGS[change.key]
+    if (!setting) continue
     try {
-      const result = await runCapture(runtime.adbPath, command)
+      // A running scrcpy launched with this flag restores the original itself.
+      const managedByScrcpy = Boolean(activeSession?.args.includes(setting.flag))
+      if (!managedByScrcpy && !adbOverrides.has(change.key)) {
+        const current = await runCapture(runtime.adbPath, ['-s', serial, 'shell', 'settings', 'get', setting.namespace, setting.name])
+        if (current.code !== 0) throw new Error(current.output || 'the current value could not be read')
+        const original = current.stdout.trim()
+        adbOverrides.set(change.key, { serial, original: /^-?\d+$/.test(original) ? original : setting.off })
+      }
+      const result = await runCapture(runtime.adbPath, ['-s', serial, 'shell', 'settings', 'put', setting.namespace, setting.name, change.value ? setting.on : setting.off])
       if (result.code !== 0) emitLog('error', `Live ${change.key} apply failed: ${result.output}`)
       else emitLog('info', `Applied ${change.key} directly through ADB.`)
     } catch (error) { emitLog('error', `Live ${change.key} apply failed: ${error.message}`) }
   }
+}
+
+// Puts back every device setting this app changed through ADB. Call it only once the
+// session is over and scrcpy has exited, so scrcpy's own cleanup cannot undo it.
+async function restoreLiveOverrides() {
+  if (!adbOverrides.size) return
+  const runtime = await findRuntime()
+  for (const [key, { serial, original }] of adbOverrides) {
+    const setting = LIVE_SETTINGS[key]
+    try {
+      // Short timeout: this also runs during application shutdown.
+      const result = await runCapture(runtime.adbPath, ['-s', serial, 'shell', 'settings', 'put', setting.namespace, setting.name, original], { timeoutMs: 4000 })
+      if (result.code !== 0) throw new Error(result.output || `adb exited with code ${result.code}`)
+      emitLog('info', `Restored ${key} on ${serial}.`)
+    } catch (error) {
+      emitLog('error', `Could not restore ${key} on ${serial} (${error.message}). Set it on the phone if it is still changed.`)
+    }
+  }
+  adbOverrides.clear()
 }
 
 async function reconcileDesired(reason) {
@@ -540,7 +628,8 @@ async function reconcileDesired(reason) {
   // make scrcpy snapshot the already-modified values for cleanup.
   if (activeSession) await applyLiveSettings(liveChanges)
   if (!sessionIntent) {
-    updateSession({ running: false, status: 'offline', reason })
+    // An exit that already reported an error or a disconnect keeps that status.
+    if (activeSession || !['offline', 'error', 'disconnected'].includes(sessionState.status)) updateSession({ running: false, status: 'offline', reason })
     return sessionState
   }
   if (activeSession && argsEqual(desiredArgs, appliedArgs)) {
@@ -555,7 +644,13 @@ async function reconcileDesired(reason) {
     await terminateActive('automatic configuration apply')
   }
   if (!sessionIntent) return updateSession({ running: false, status: 'offline' })
-  return launchDesired(reason)
+  const state = await launchDesired(reason)
+  // Without device control scrcpy cannot take --show-touches or --stay-awake, so
+  // the settings that are on are applied through ADB once the session starts.
+  if (desiredArgs.includes('--no-control')) {
+    await applyLiveSettings([...desiredLive].filter(([, value]) => value).map(([key, value]) => ({ key, value })))
+  }
+  return state
 }
 
 function scheduleApply(reason) {
@@ -604,7 +699,9 @@ async function getDeviceCapabilities(serial, force = false) {
     (reason) => ({ status: 'rejected', reason }),
   )
   // Scrcpy discovery commands share a server/device transport. Running them
-  // concurrently can race server pushes and block the next mirror launch.
+  // concurrently can race server pushes and block the next mirror launch, so wait
+  // for a launch that is still starting; launches wait for this probe in turn.
+  await launchGate
   const displaysResult = await settle(scrcpy(['--list-displays']))
   const encodersResult = await settle(scrcpy(['--list-encoders']))
   const camerasResult = await settle(scrcpy(['--list-cameras'], 25000))
@@ -674,6 +771,7 @@ function stopSession() {
     updateSession({ running: Boolean(activeSession), status: 'stopping', reason: 'manual stop' })
     await terminateActive('manual stop')
     appliedArgs = []
+    await restoreLiveOverrides()
     return updateSession({ running: false, status: 'offline', pid: undefined, stoppedAt: Date.now(), recordingPath: '' })
   })
 }
@@ -795,14 +893,21 @@ function registerIpc() {
     reconnectEnabled = request.autoReconnect !== false
     sessionIntent = true
     if (applyTimer) { clearTimeout(applyTimer); applyTimer = null }
-    for (const change of request.liveChanges || []) if (change?.key) pendingLiveChanges.set(change.key, change)
+    recordLiveChanges(request.liveChanges)
     return enqueueLifecycle(() => reconcileDesired('manual start'))
   })
   ipcMain.handle('scrcpy:apply-config', async (_event, request = {}) => {
     desiredArgs = validateArgs(request.args)
     desiredGeneration += 1
     reconnectEnabled = request.autoReconnect !== false
-    for (const change of request.liveChanges || []) if (change?.key) pendingLiveChanges.set(change.key, change)
+    // While waiting for the same device to come back, keep the new configuration for
+    // the reconnect: launching now would fail and end the wait in an error.
+    const awaitingDevice = sessionState.status === 'disconnected' && !activeSession && Boolean(sessionState.activeSerial) && serialFromArgs(desiredArgs) === sessionState.activeSerial
+    recordLiveChanges(request.liveChanges, { pending: !awaitingDevice })
+    if (awaitingDevice) {
+      if (applyTimer) { clearTimeout(applyTimer); applyTimer = null }
+      return { accepted: true, generation: desiredGeneration, restartScheduled: false, state: updateSession({}) }
+    }
     const restartScheduled = Boolean(sessionIntent || activeSession)
     if (restartScheduled) updateSession({ running: Boolean(activeSession), status: 'applying', reason: request.reason || 'configuration changed' })
     scheduleApply(request.reason || 'configuration changed')
@@ -823,6 +928,8 @@ function registerIpc() {
       sessionIntent = shouldReconnect
       return enqueueLifecycle(async () => {
         await terminateActive('active device disconnected')
+        // Without a reconnect the session is over; with one, the settings stay for it.
+        if (!shouldReconnect) await restoreLiveOverrides()
         return updateSession({ running: false, status: 'disconnected', pid: undefined, error: 'The selected Android device disconnected.', activeSerial: serial })
       })
     }
@@ -909,6 +1016,7 @@ function prepareForShutdown() {
     if (activeSession) updateSession({ running: true, status: 'stopping', reason: 'application shutdown' })
     await terminateActive('application shutdown')
     appliedArgs = []
+    await restoreLiveOverrides()
     updateSession({ running: false, status: 'offline', pid: undefined, stoppedAt: Date.now(), recordingPath: '' })
   }).finally(() => { shutdownPrepared = true })
   return shutdownPromise

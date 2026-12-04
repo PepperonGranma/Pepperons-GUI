@@ -151,8 +151,9 @@ export function platformIssue(args, platform) {
 
 export const AOA_WINDOWS_MESSAGE = 'AOA input cannot be used on Windows while ADB is connected to the device. Choose UHID or SDK instead.'
 
-// Flags applied directly through ADB do not require a scrcpy restart.
-const LIVE_FLAGS = new Set(['--show-touches', '--stay-awake', '--turn-screen-off'])
+// Flags applied directly through ADB do not require a scrcpy restart. Not
+// --turn-screen-off: ADB can only put the whole phone to sleep, which stops the mirror.
+const LIVE_FLAGS = new Set(['--show-touches', '--stay-awake'])
 const comparableArgs = (args) => args.filter((arg) => !LIVE_FLAGS.has(arg)).slice().sort()
 
 export function argsEqual(left, right) {

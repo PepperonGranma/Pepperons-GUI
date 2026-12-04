@@ -72,6 +72,15 @@ test('adb devices -l output is parsed', () => {
   assert.deepEqual(parseDeviceList('List of devices attached\n\n'), [])
 })
 
+test('adb daemon status lines are not devices', () => {
+  // adb prints these when it starts its server, before or after the device list.
+  const status = '* daemon not running; starting now at tcp:5037\n* daemon started successfully'
+  const list = 'List of devices attached\nR58M123ABC             device product:beyond1 model:SM_G973F device:beyond1 transport_id:4\n'
+  assert.deepEqual(parseDeviceList(`${list}\n${status}`).map((device) => device.serial), ['R58M123ABC'])
+  assert.deepEqual(parseDeviceList(`${status}\n${list}`).map((device) => device.serial), ['R58M123ABC'])
+  assert.deepEqual(parseDeviceList(`List of devices attached\n\n${status}`), [])
+})
+
 test('getprop output is parsed', () => {
   assert.deepEqual(parseProperties('[ro.build.version.sdk]: [34]\r\n[ro.product.model]: [Pixel 7]\nnoise\n[empty]: []'), {
     'ro.build.version.sdk': '34', 'ro.product.model': 'Pixel 7', empty: '',

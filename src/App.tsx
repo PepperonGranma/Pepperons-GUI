@@ -19,6 +19,7 @@ import { StudioPage } from './pages/StudioPage'
 import { VideoPage } from './pages/VideoPage'
 import { normalizeConfig, profileDescription, parseProfiles, readProfiles, PROFILE_NAME_LIMIT, mergeProfiles } from './profiles'
 import { QuickStarterGuide } from './QuickStarterGuide'
+import { sessionActive } from './session'
 import { StartupLoader } from './StartupLoader'
 import type { AppSettings, Device, DeviceCapabilities, LiveSettingChange, LogEntry, NavId, RuntimeStatus, SavedProfile, SessionState, StudioConfig, ThemeSettings } from './types'
 
@@ -50,6 +51,20 @@ function readStored<T>(key: string, fallback: T): T {
 }
 
 const PLATFORM = IS_WINDOWS ? 'win32' : navigator.userAgent.includes('Mac') ? 'darwin' : 'linux'
+
+// --hwdec arrived in scrcpy 5.0. Until an installed runtime has been inspected, assume the current release.
+function supportsHwdec(runtime: RuntimeStatus | null) {
+  return !runtime?.installed || !runtime.options.length || runtime.options.some((option) => option.name === '--hwdec')
+}
+
+// Settings applied through ADB during a session. Screen-off is not among them: it is a
+// scrcpy launch flag, and changing it restarts the session.
+function liveSettings(next: StudioConfig): LiveSettingChange[] {
+  return [
+    { key: 'showTouches', value: next.showTouches },
+    { key: 'stayAwake', value: next.stayAwake },
+  ]
+}
 
 // The configuration scrcpy can actually be given: settings the device or the
 // installed runtime cannot honour are dropped rather than failing the launch.
@@ -141,14 +156,7 @@ export default function App() {
   const previousDeviceStates = useRef<Map<string, string>>(new Map())
   const previousSessionStatus = useRef(session.status)
 
-  // --hwdec arrived in scrcpy 5.0. Until an installed runtime has been inspected, assume the current release.
-  const hwdecAvailable = useMemo(() => !runtime?.installed || !runtime.options.length || runtime.options.some((option) => option.name === '--hwdec'), [runtime])
-
-  const liveSettings = useCallback((next: StudioConfig): LiveSettingChange[] => [
-    { key: 'showTouches', value: next.showTouches },
-    { key: 'stayAwake', value: next.stayAwake },
-    { key: 'screenPower', value: next.turnScreenOff },
-  ], [])
+  const hwdecAvailable = useMemo(() => supportsHwdec(runtime), [runtime])
 
   const addLog = useCallback((level: LogEntry['level'], text: string) => {
     const clean = text.trim()
@@ -165,7 +173,10 @@ export default function App() {
     setDevices(next)
     const usable = next.filter((device) => device.usable !== false && device.state === 'device')
     const currentConfig = configRef.current
-    if (usable.length && (!currentConfig.serial || !next.some((device) => device.serial === currentConfig.serial))) {
+    // While a session runs or waits for its phone to return, a missing phone is not a
+    // reason to pick another one: that would move the mirror to a different device.
+    const idle = ['offline', 'error'].includes(sessionRef.current.status)
+    if (usable.length && (!currentConfig.serial || (idle && !next.some((device) => device.serial === currentConfig.serial)))) {
       setConfig((current) => ({ ...current, serial: usable[0].serial }))
     }
     const previous = previousDeviceStates.current
@@ -177,15 +188,19 @@ export default function App() {
         if (wasPresent !== isPresent) api.reportDevicePresence(selected, isPresent).catch(() => undefined)
       }
       const newlyUsable = usable.find((device) => previous.get(device.serial) !== 'device')
-      if (newlyUsable && currentConfig.autoStartOnConnect && runtimeRef.current?.installed && ['offline', 'error'].includes(sessionRef.current.status)) {
+      if (newlyUsable && currentConfig.autoStartOnConnect && runtimeRef.current?.installed && idle) {
         const nextConfig = { ...currentConfig, serial: newlyUsable.serial }
         setConfig(nextConfig)
-        api.start({ args: buildArgs(nextConfig), liveChanges: liveSettings(nextConfig), autoReconnect: nextConfig.autoReconnect, reason: 'device connected' }).catch((error) => addLog('error', error.message))
+        // The same fallbacks and checks as a manual start; this device has not been inspected yet.
+        const runtimeConfig = effectiveConfig(nextConfig, null, supportsHwdec(runtimeRef.current))
+        const issue = configurationIssue(runtimeConfig, null)
+        if (issue) addLog('error', `Auto-start skipped: ${issue}`)
+        else api.start({ args: buildArgs(runtimeConfig), liveChanges: liveSettings(nextConfig), autoReconnect: nextConfig.autoReconnect, reason: 'device connected' }).catch((error) => addLog('error', error.message))
       }
     }
     previousDeviceStates.current = new Map(next.map((device) => [device.serial, device.state]))
     return next
-  }, [addLog, liveSettings])
+  }, [addLog])
 
   const refreshRuntime = useCallback(async () => {
     const next = await api.getRuntimeStatus()
@@ -249,7 +264,6 @@ export default function App() {
     const liveChanges: LiveSettingChange[] = []
     if (before.showTouches !== config.showTouches) liveChanges.push({ key: 'showTouches', value: config.showTouches })
     if (before.stayAwake !== config.stayAwake) liveChanges.push({ key: 'stayAwake', value: config.stayAwake })
-    if (before.turnScreenOff !== config.turnScreenOff) liveChanges.push({ key: 'screenPower', value: config.turnScreenOff })
     const changedKeys = (Object.keys(config) as Array<keyof StudioConfig>).filter((key) => JSON.stringify(before[key]) !== JSON.stringify(config[key]))
     previousConfig.current = config
     const runtimeConfig = effectiveConfig(config, capabilities, hwdecAvailable)
@@ -286,7 +300,12 @@ export default function App() {
   const selectedDeviceState = devices.find((device) => device.serial === config.serial)?.state
   useEffect(() => {
     if (config.serial && selectedDeviceState === 'device' && runtime?.installed) refreshCapabilities(false)
-    else { setCapabilities(null); setCapabilitiesError(selectedDeviceState && selectedDeviceState !== 'device' ? `Device is ${selectedDeviceState}.` : '') }
+    else {
+      // A phone that is briefly away keeps its capabilities: dropping them would change the
+      // effective arguments and send a pointless apply while a reconnect is pending.
+      setCapabilities((current) => current && current.serial === config.serial ? current : null)
+      setCapabilitiesError(selectedDeviceState && selectedDeviceState !== 'device' ? `Device is ${selectedDeviceState}.` : '')
+    }
   }, [config.serial, selectedDeviceState, runtime?.installedVersion, refreshCapabilities])
 
   const options = useMemo(() => {
@@ -332,9 +351,9 @@ export default function App() {
 
   async function toggleSession() {
     try {
-      if (['starting', 'live', 'applying', 'restarting', 'reconnecting', 'stopping'].includes(session.status)) {
+      if (sessionActive(session, config.autoReconnect)) {
         await api.stop()
-        addLog('info', 'Stop requested…')
+        addLog('info', session.status === 'disconnected' ? 'Reconnect cancelled.' : 'Stop requested…')
       } else {
         const issue = configurationIssue(effectiveConfig(config, capabilities, hwdecAvailable), capabilities)
         if (issue) { addLog('error', issue); setToast('Cannot start mirroring — see activity', 'error'); return }
@@ -348,8 +367,13 @@ export default function App() {
   }
 
   async function copyCommand() {
-    await navigator.clipboard.writeText(commandText)
-    setToast('Command copied')
+    try {
+      await navigator.clipboard.writeText(commandText)
+      setToast('Command copied')
+    } catch (error) {
+      addLog('error', `Could not copy the command: ${error instanceof Error ? error.message : String(error)}`)
+      setToast('Copy failed — see activity', 'error')
+    }
   }
 
   function applyPreset(name: string) {
@@ -360,8 +384,9 @@ export default function App() {
   }
 
   async function connectWifi() {
-    if (!wifiAddress.trim()) return
-    const address = wifiAddress.includes(':') ? wifiAddress : `${wifiAddress}:5555`
+    const host = wifiAddress.trim()
+    if (!host) return
+    const address = host.includes(':') ? host : `${host}:5555`
     const result = await api.adbAction('connect', { address }).catch((error) => ({ code: 1, output: error.message }))
     addLog(result.code === 0 ? 'success' : 'error', result.output)
     await refreshDevices()

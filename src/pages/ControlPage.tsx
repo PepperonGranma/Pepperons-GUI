@@ -21,9 +21,9 @@ export function ControlPage({ config, update }: PageBaseProps) {
         <Switch label="Synchronize clipboard" description="Copy and paste between the desktop and Android." checked={config.clipboardSync} onChange={(value) => update('clipboardSync', value)} />
         <Switch label="Show touches" description="Visualize touch points on the Android display." checked={config.showTouches} onChange={(value) => update('showTouches', value)} />
         <Switch label="Keep device awake" description="Prevent sleep while plugged in." checked={config.stayAwake} onChange={(value) => update('stayAwake', value)} />
-        <Switch label="Turn screen off on start" description="Keep the physical device dark while mirroring." checked={config.turnScreenOff} onChange={(value) => update('turnScreenOff', value)} />
+        <Switch label="Turn screen off on start" description={config.controlEnabled ? 'Keep the physical device dark while mirroring. Changing it restarts a running session.' : 'Requires Scrcpy device control.'} checked={config.turnScreenOff} disabled={!config.controlEnabled} onChange={(value) => update('turnScreenOff', value)} />
         <Switch label="Power off on close" description={config.controlEnabled ? 'Power off Android when the session ends.' : 'Requires Scrcpy device control.'} checked={config.powerOffOnClose} disabled={!config.controlEnabled} onChange={(value) => update('powerOffOnClose', value)} />
-        {!config.controlEnabled && <div className="capability-hint">Show touches, keep-awake, and screen power remain available through direct ADB. Power-off-on-close requires Scrcpy control.</div>}
+        {!config.controlEnabled && <div className="capability-hint">Show touches and keep-awake are applied through direct ADB and restored when the session ends. Screen off and power-off-on-close require Scrcpy control.</div>}
       </SectionCard>
       <SectionCard title="Transport guide" kicker="MODES" icon={<Usb size={18} />} className="guide-card">
         <div className="guide-line"><strong>SDK</strong><span>Broadest compatibility; injects events through Android APIs.</span></div>

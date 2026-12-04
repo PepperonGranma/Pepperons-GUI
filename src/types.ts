@@ -129,7 +129,7 @@ export interface DeviceCapabilities {
   warnings: string[]
 }
 
-export type LiveSettingKey = 'showTouches' | 'stayAwake' | 'screenPower'
+export type LiveSettingKey = 'showTouches' | 'stayAwake'
 
 export interface LiveSettingChange {
   key: LiveSettingKey

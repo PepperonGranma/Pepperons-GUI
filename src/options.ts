@@ -327,7 +327,8 @@ export function applyGuidedOptionValue(config: StudioConfig, name: string, next:
   return { ...config, ...patch }
 }
 
-export const LIVE_ADB_CONFIG_KEYS: Array<keyof StudioConfig> = ['showTouches', 'stayAwake', 'turnScreenOff']
+// Screen-off is a scrcpy launch flag: ADB can only put the whole phone to sleep.
+export const LIVE_ADB_CONFIG_KEYS: Array<keyof StudioConfig> = ['showTouches', 'stayAwake']
 
 export const QUICK_PRESETS: Array<{ name: string; label: string; description: string; patch: Partial<StudioConfig> }> = [
   { name: 'balanced', label: 'Balanced', description: '1080p · 60 fps · 8 Mbps', patch: { videoEnabled: true, maxSize: '1920', maxFps: '60', videoBitRate: '8M', videoCodec: 'h264', videoBuffer: '0' } },

@@ -95,6 +95,10 @@ test('live ADB flags do not count as a configuration change', () => {
   assert(!argsEqual(['--max-fps=60'], ['--max-fps=90']))
 })
 
+test('turning the screen off restarts scrcpy instead of sleeping the phone through ADB', () => {
+  assert(!argsEqual(['--max-fps=60', '--turn-screen-off'], ['--max-fps=60']))
+})
+
 test('the selected serial is read from the argument array', () => {
   assert.equal(serialFromArgs(['--no-audio', '--serial=192.168.1.5:5555']), '192.168.1.5:5555')
   assert.equal(serialFromArgs(['--select-usb']), '')

@@ -6,6 +6,7 @@ import type { SetupSuggestion } from '../suggestions.mjs'
 import { isNewerVersion } from '../../electron/command-constraints.mjs'
 import { BrandMark, type PageBaseProps, Spec, StatusTag, CapabilityState, SessionDuration, SectionCard, Field, Select, Switch, EmptyState, ShieldMark } from '../controls'
 import { QUICK_PRESETS } from '../options'
+import { sessionActive } from '../session'
 import type { Device, DeviceCapabilities, LogEntry, NavId, RuntimeStatus, SessionState, StudioConfig } from '../types'
 
 const DISMISSED_UPDATE_KEY = 'scrcpy-studio:dismissed-runtime-update'
@@ -57,8 +58,8 @@ export function StudioPage(props: PageBaseProps & {
         </div></div>
       <div className="dashboard-header-actions">
         <span className={`session-status status-${session.status}`}><i />{stateLabel}</span>
-        {session.status === 'error' && <button className="secondary retry-button" onClick={() => api.retry()}><RefreshCw size={15} />Retry</button>}
-        <SessionButton session={session} disabled={!runtime?.installed || !usableDevice} onClick={onToggleSession} />
+        {session.status === 'error' && <button className="secondary retry-button" onClick={() => { api.retry().catch((error) => addLog('error', `Retry failed: ${error instanceof Error ? error.message : String(error)}`)) }}><RefreshCw size={15} />Retry</button>}
+        <SessionButton session={session} autoReconnect={config.autoReconnect} canStart={Boolean(runtime?.installed && usableDevice)} onClick={onToggleSession} />
       </div>
     </header>
 
@@ -79,7 +80,7 @@ export function StudioPage(props: PageBaseProps & {
     </section>}
 
     <div className="overview-grid">
-      <ConnectionVisual device={device} session={session} action={<SessionButton session={session} disabled={!runtime?.installed || !usableDevice} onClick={onToggleSession} className="connection-go-live" />} />
+      <ConnectionVisual device={device} session={session} action={<SessionButton session={session} autoReconnect={config.autoReconnect} canStart={Boolean(runtime?.installed && usableDevice)} onClick={onToggleSession} className="connection-go-live" />} />
 
       <SectionCard title="Connected device" kicker="HARDWARE" icon={<Smartphone size={18} />} action={<button className="icon-button tiny" onClick={onRefresh} title="Refresh device and capabilities"><RefreshCw size={14} /></button>}>
         {device ? <div className="device-summary">
@@ -124,14 +125,14 @@ export function StudioPage(props: PageBaseProps & {
       </SectionCard>
 
       <SectionCard title="Quick controls" kicker="MIRRORING + STARTUP" icon={<SlidersHorizontal size={18} />}>
-        <div className="switch-grid"><Switch label="Clipboard sync" checked={config.clipboardSync} onChange={(value) => update('clipboardSync', value)} /><Switch label="Show touches" checked={config.showTouches} onChange={(value) => update('showTouches', value)} /><Switch label="Keep awake" checked={config.stayAwake} onChange={(value) => update('stayAwake', value)} /><Switch label="Physical screen off" checked={config.turnScreenOff} onChange={(value) => update('turnScreenOff', value)} /></div>
+        <div className="switch-grid"><Switch label="Clipboard sync" checked={config.clipboardSync} onChange={(value) => update('clipboardSync', value)} /><Switch label="Show touches" checked={config.showTouches} onChange={(value) => update('showTouches', value)} /><Switch label="Keep awake" checked={config.stayAwake} onChange={(value) => update('stayAwake', value)} /><Switch label="Physical screen off" checked={config.turnScreenOff} disabled={!config.controlEnabled} onChange={(value) => update('turnScreenOff', value)} /></div>
       </SectionCard>
 
       <SectionCard title="Connection" kicker="ADB" icon={device?.connection === 'Wi-Fi' ? <Wifi size={18} /> : <Usb size={18} />}>
         <div className="device-list compact-list">{devices.map((item) => <button key={item.serial} className={config.serial === item.serial ? 'selected' : ''} onClick={() => update('serial', item.serial)}><span className="device-icon"><Smartphone size={17} /></span><span><strong>{item.model}</strong><small>{item.serial}</small></span><StatusTag state={item.state} label={item.connection} /></button>)}</div>
         {!devices.length && <EmptyState icon={<Unplug />} title="No devices" text="Connect by USB or enter a Wi-Fi ADB address below." />}
         <div className="wifi-connect"><label><Wifi size={15} /><input aria-label="Wi-Fi ADB address" value={wifiAddress} onChange={(event) => onWifiAddress(event.target.value)} placeholder="IP:port" /></label><button onClick={onConnect}>Connect</button></div>
-        <div className="pair-row"><input aria-label="Pairing code" value={pairCode} onChange={(event) => setPairCode(event.target.value)} placeholder="Pairing code" /><button onClick={() => deviceAction('pair', { address: wifiAddress, code: pairCode })} disabled={!wifiAddress || !pairCode}>Pair</button><button onClick={() => deviceAction('tcpip', { port: 5555 })} disabled={!usableDevice}>Enable TCP/IP</button>{device?.connection === 'Wi-Fi' && <button onClick={() => deviceAction('disconnect', { address: device.serial })}>Disconnect</button>}</div>
+        <div className="pair-row"><input aria-label="Pairing code" value={pairCode} onChange={(event) => setPairCode(event.target.value)} placeholder="Pairing code" /><button onClick={() => deviceAction('pair', { address: wifiAddress.trim(), code: pairCode.trim() })} disabled={!wifiAddress.trim() || !pairCode.trim()}>Pair</button><button onClick={() => deviceAction('tcpip', { port: 5555 })} disabled={!usableDevice}>Enable TCP/IP</button>{device?.connection === 'Wi-Fi' && <button onClick={() => deviceAction('disconnect', { address: device.serial })}>Disconnect</button>}</div>
         <div className="automation-switches"><Switch label="Auto-start when a device connects" checked={config.autoStartOnConnect} onChange={(value) => update('autoStartOnConnect', value)} /><Switch label="Reconnect when selected device returns" checked={config.autoReconnect} onChange={(value) => update('autoReconnect', value)} /></div>
       </SectionCard>
 
@@ -151,9 +152,13 @@ function ActivityFeed({ logs }: { logs: LogEntry[] }) {
   const [copied, setCopied] = useState(false)
   const shown = (expanded ? logs : logs.slice(-5)).slice().reverse()
   async function copyLog() {
-    await navigator.clipboard.writeText(logs.map((log) => `${log.time} [${log.level}] ${log.text}`).join('\n'))
-    setCopied(true)
-    window.setTimeout(() => setCopied(false), 1800)
+    try {
+      await navigator.clipboard.writeText(logs.map((log) => `${log.time} [${log.level}] ${log.text}`).join('\n'))
+      setCopied(true)
+      window.setTimeout(() => setCopied(false), 1800)
+    } catch (error) {
+      console.error('Could not copy the activity log', error)
+    }
   }
   return <SectionCard title="Activity" kicker="SESSION LOG" icon={<Activity size={18} />} className="activity-card" action={<div className="activity-actions">
     <button className="text-button" onClick={copyLog}>{copied ? 'Copied' : 'Copy log'}</button>
@@ -163,14 +168,18 @@ function ActivityFeed({ logs }: { logs: LogEntry[] }) {
   </SectionCard>
 }
 
-function SessionButton({ session, disabled, onClick, className = '' }: {
-  session: SessionState; disabled: boolean; onClick(): void; className?: string
+function SessionButton({ session, autoReconnect, canStart, onClick, className = '' }: {
+  session: SessionState; autoReconnect: boolean; canStart: boolean; onClick(): void; className?: string
 }) {
-  const busy = ['starting', 'applying', 'restarting', 'reconnecting', 'stopping'].includes(session.status)
-  const active = session.running || busy
-  return <button type="button" className={`primary session-button ${active ? 'stop' : ''} ${className}`} onClick={onClick} disabled={disabled || session.status === 'stopping'}>
+  const active = session.running || sessionActive(session, autoReconnect)
+  // Stopping an active session must stay possible even while its phone is unplugged.
+  const disabled = session.status === 'stopping' || (!active && !canStart)
+  const label = session.status === 'live' ? 'Stop Mirroring'
+    : session.status === 'disconnected' && active ? 'Cancel Reconnect'
+    : active ? session.status.toUpperCase() : 'Start Mirroring'
+  return <button type="button" className={`primary session-button ${active ? 'stop' : ''} ${className}`} onClick={onClick} disabled={disabled}>
     {active ? <Square size={15} fill="currentColor" /> : <Play size={16} fill="currentColor" />}
-    {session.status === 'live' ? 'Stop Mirroring' : busy ? session.status.toUpperCase() : 'Start Mirroring'}
+    {label}
   </button>
 }
 

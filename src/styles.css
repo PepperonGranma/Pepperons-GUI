@@ -872,4 +872,5 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 .appearance-layout > .desktop-behavior-card { grid-column: 1 / -1; }
 @media (max-width: 920px) { .appearance-layout > .desktop-behavior-card { grid-column: auto; } }
 
-.toast-region { position: fixed; right: 0; bottom: 0; }
+/* A fixed element starts its own stacking context, so the region itself needs the z-index or the toast's z-index stays trapped beneath the page cards. */
+.toast-region { position: fixed; z-index: 200; right: 0; bottom: 0; }
