@@ -1,9 +1,11 @@
 import { Activity, CircleDot as Record, Clipboard } from 'lucide-react'
 import { api } from '../api'
-import { type PageBaseProps, PageFrame, SectionCard, Field, Select, Switch } from '../controls'
+import { type PageBaseProps, PageFrame, SectionCard, Field, Select, Switch, useDraft } from '../controls'
 import type { StudioConfig } from '../types'
 
 export function RecordingPage({ config, update }: PageBaseProps) {
+  // Typed paths are committed like other fields: each one restarts a live recording session.
+  const destination = useDraft(config.recordPath, (next) => update('recordPath', next))
   async function choosePath() {
     const file = await api.chooseRecordingPath(config.recordFormat)
     if (file) update('recordPath', file)
@@ -14,7 +16,7 @@ export function RecordingPage({ config, update }: PageBaseProps) {
         <Switch label="Enable recording" description="The recording begins and ends with the mirroring session." checked={config.recordingEnabled} onChange={(value) => update('recordingEnabled', value)} />
         <Select label="Container" value={config.recordFormat} disabled={!config.recordingEnabled} onChange={(value) => update('recordFormat', value as StudioConfig['recordFormat'])}
           options={[['mp4', 'MP4 · video + audio'], ['mkv', 'MKV · video + audio'], ['m4a', 'M4A · audio'], ['mka', 'MKA · audio'], ['opus', 'Opus'], ['aac', 'AAC'], ['flac', 'FLAC'], ['wav', 'WAV']]} />
-        <label className="field"><span>Destination</span><div className="path-field"><input value={config.recordPath} disabled={!config.recordingEnabled} onChange={(event) => update('recordPath', event.target.value)} placeholder="Choose a local file…" /><button onClick={choosePath} disabled={!config.recordingEnabled}>Browse</button></div></label>
+        <label className="field"><span>Destination</span><div className="path-field"><input value={destination.shown} disabled={!config.recordingEnabled} onChange={(event) => destination.change(event.target.value)} onBlur={(event) => destination.commit(event.currentTarget.value)} onKeyDown={(event) => { if (event.key === 'Enter') destination.commit(event.currentTarget.value) }} placeholder="Choose a local file…" /><button onClick={choosePath} disabled={!config.recordingEnabled}>Browse</button></div></label>
       </SectionCard>
       <SectionCard title="Playback & timing" kicker="SESSION" icon={<Activity size={18} />}>
         <Switch label="Record without playback" description="Capture to file without opening video or audio playback." checked={config.noPlayback} onChange={(value) => update('noPlayback', value)} />

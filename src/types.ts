@@ -261,7 +261,8 @@ export interface StudioApi {
   getRuntimeStatus(): Promise<RuntimeStatus>
   chooseRuntime(): Promise<RuntimeStatus | null>
   installRuntime(): Promise<RuntimeStatus>
-  listDevices(): Promise<Device[]>
+  /** null when adb could not list devices, which is not the same as no devices. */
+  listDevices(): Promise<Device[] | null>
   getDeviceCapabilities(serial: string, force?: boolean): Promise<DeviceCapabilities>
   start(request: ApplyConfigurationRequest): Promise<SessionState>
   applyConfig(request: ApplyConfigurationRequest): Promise<ApplyConfigResult>

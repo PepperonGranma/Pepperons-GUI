@@ -53,6 +53,9 @@ function readStored<T>(key: string, fallback: T): T {
 
 const PLATFORM = IS_WINDOWS ? 'win32' : navigator.userAgent.includes('Mac') ? 'darwin' : 'linux'
 
+// Device polls run every 5 s; this many failed adb listings in a row count as no devices.
+const DEVICE_LIST_FAILURES_BEFORE_EMPTY = 3
+
 // --hwdec arrived in scrcpy 5.0. Until an installed runtime has been inspected, assume the current release.
 function supportsHwdec(runtime: RuntimeStatus | null) {
   return !runtime?.installed || !runtime.options.length || runtime.options.some((option) => option.name === '--hwdec')
@@ -156,8 +159,13 @@ export default function App() {
   const previousDesiredArgs = useRef(buildArgs(config))
   const previousDeviceStates = useRef<Map<string, string>>(new Map())
   const previousSessionStatus = useRef(session.status)
+  const devicesRef = useRef(devices)
+  const failedDeviceLists = useRef(0)
 
   const hwdecAvailable = useMemo(() => supportsHwdec(runtime), [runtime])
+  // Right after another phone is selected, the previous one's capabilities are still
+  // loaded; they must not shape this phone's arguments or checks.
+  const deviceCapabilities = capabilities?.serial === config.serial ? capabilities : null
 
   const addLog = useCallback((level: LogEntry['level'], text: string) => {
     const clean = text.trim()
@@ -168,25 +176,36 @@ export default function App() {
   useEffect(() => { configRef.current = config }, [config])
   useEffect(() => { runtimeRef.current = runtime }, [runtime])
   useEffect(() => { sessionRef.current = session }, [session])
+  useEffect(() => { devicesRef.current = devices }, [devices])
 
   const refreshDevices = useCallback(async () => {
-    const next = await api.listDevices().catch(() => [])
+    let next = await api.listDevices().catch(() => null)
+    if (next) failedDeviceLists.current = 0
+    else {
+      // One failed or slow adb listing is not every phone leaving: that would end a live
+      // session. Only a run of failures is treated as no devices.
+      failedDeviceLists.current += 1
+      if (failedDeviceLists.current < DEVICE_LIST_FAILURES_BEFORE_EMPTY) return devicesRef.current
+      next = []
+    }
     setDevices(next)
     const usable = next.filter((device) => device.usable !== false && device.state === 'device')
     const currentConfig = configRef.current
     // While a session runs or waits for its phone to return, a missing phone is not a
     // reason to pick another one: that would move the mirror to a different device.
-    const idle = ['offline', 'error'].includes(sessionRef.current.status)
+    const idle = !sessionActive(sessionRef.current, currentConfig.autoReconnect)
     if (usable.length && (!currentConfig.serial || (idle && !next.some((device) => device.serial === currentConfig.serial)))) {
       setConfig((current) => ({ ...current, serial: usable[0].serial }))
     }
     const previous = previousDeviceStates.current
     if (previous.size) {
-      const selected = currentConfig.serial
-      if (selected) {
-        const wasPresent = previous.get(selected) === 'device'
-        const isPresent = next.some((device) => device.serial === selected && device.state === 'device')
-        if (wasPresent !== isPresent) api.reportDevicePresence(selected, isPresent).catch(() => undefined)
+      // The session's own phone is reported too: with --select-usb, --select-tcpip or
+      // --tcpip, scrcpy may have picked a phone other than the one selected here.
+      for (const serial of new Set([currentConfig.serial, sessionRef.current.activeSerial])) {
+        if (!serial) continue
+        const wasPresent = previous.get(serial) === 'device'
+        const isPresent = next.some((device) => device.serial === serial && device.state === 'device')
+        if (wasPresent !== isPresent) api.reportDevicePresence(serial, isPresent).catch(() => undefined)
       }
       const newlyUsable = usable.find((device) => previous.get(device.serial) !== 'device')
       if (newlyUsable && currentConfig.autoStartOnConnect && runtimeRef.current?.installed && idle) {
@@ -267,18 +286,18 @@ export default function App() {
     if (before.stayAwake !== config.stayAwake) liveChanges.push({ key: 'stayAwake', value: config.stayAwake })
     const changedKeys = (Object.keys(config) as Array<keyof StudioConfig>).filter((key) => JSON.stringify(before[key]) !== JSON.stringify(config[key]))
     previousConfig.current = config
-    const runtimeConfig = effectiveConfig(config, capabilities, hwdecAvailable)
+    const runtimeConfig = effectiveConfig(config, deviceCapabilities, hwdecAvailable)
     const nextArgs = buildArgs(runtimeConfig)
     const argsChanged = JSON.stringify(nextArgs) !== JSON.stringify(previousDesiredArgs.current)
     previousDesiredArgs.current = nextArgs
     if (!changedKeys.length && !argsChanged) return
-    const issue = configurationIssue(runtimeConfig, capabilities)
+    const issue = configurationIssue(runtimeConfig, deviceCapabilities)
     if (issue) { addLog('error', `Configuration not applied: ${issue}`); return }
     api.applyConfig({
       args: nextArgs, liveChanges, autoReconnect: config.autoReconnect,
       reason: changedKeys.length === 1 ? `${String(changedKeys[0])} changed` : changedKeys.length ? `${changedKeys.length} settings changed` : 'device capability constraints changed',
     }).catch((error) => addLog('error', `Automatic apply failed: ${error.message}`))
-  }, [config, capabilities, hwdecAvailable, addLog])
+  }, [config, deviceCapabilities, hwdecAvailable, addLog])
 
   const refreshCapabilities = useCallback(async (force = false) => {
     const serial = configRef.current.serial
@@ -317,7 +336,7 @@ export default function App() {
       .filter((item) => !['--help', '--version'].includes(item.name))
       .map(option => option.runtimeAvailable === false ? { ...option, constraints: undefined } : withConstraints(option, runtime?.installedVersion))
   }, [runtime])
-  const args = useMemo(() => buildArgs(effectiveConfig(config, capabilities, hwdecAvailable)), [config, capabilities, hwdecAvailable])
+  const args = useMemo(() => buildArgs(effectiveConfig(config, deviceCapabilities, hwdecAvailable)), [config, deviceCapabilities, hwdecAvailable])
   const commandText = formatCommand(args)
   const selectedDevice = devices.find((device) => device.serial === config.serial)
   const preset = useMemo(() => QUICK_PRESETS.find((item) => Object.entries(item.patch)
@@ -356,7 +375,7 @@ export default function App() {
         await api.stop()
         addLog('info', session.status === 'disconnected' ? 'Reconnect cancelled.' : 'Stop requested…')
       } else {
-        const issue = configurationIssue(effectiveConfig(config, capabilities, hwdecAvailable), capabilities)
+        const issue = configurationIssue(effectiveConfig(config, deviceCapabilities, hwdecAvailable), deviceCapabilities)
         if (issue) { addLog('error', issue); setToast('Cannot start mirroring — see activity', 'error'); return }
         const next = await api.start({ args, liveChanges: liveSettings(config), autoReconnect: config.autoReconnect, reason: session.status === 'error' ? 'retry' : 'manual start' })
         setSession(next)
@@ -512,15 +531,15 @@ export default function App() {
         />
         <RuntimeVersionContext.Provider value={runtime?.installedVersion || ''}><div className="canvas"><div className="backdrop" aria-hidden="true"><i /><i /><i /></div><main className="main-content">
           {activeNav === 'studio' && <StudioPage
-            {...pageProps} runtime={runtime} devices={devices} device={selectedDevice} capabilities={capabilities} capabilitiesLoading={capabilitiesLoading} capabilitiesError={capabilitiesError} session={session} args={args}
+            {...pageProps} runtime={runtime} devices={devices} device={selectedDevice} capabilities={deviceCapabilities} capabilitiesLoading={capabilitiesLoading} capabilitiesError={capabilitiesError} session={session} args={args}
             commandText={commandText} logs={logs} loading={loading} installing={installing} installProgress={installProgress}
             preset={preset} wifiAddress={wifiAddress} onWifiAddress={setWifiAddress} onConnect={connectWifi}
             onInstall={installRuntime} onChoose={chooseRuntime} onToggleSession={toggleSession} onCopy={copyCommand}
             onPreset={applyPreset} onNavigate={activateNav} onSaveProfile={saveProfile} onRefresh={refreshAll}
             onApplySuggestion={(suggestion) => { setConfig((current) => ({ ...current, ...suggestion.patch })); setToast(`${suggestion.title} applied`) }}
           />}
-          {activeNav === 'video' && <VideoPage {...pageProps} capabilities={capabilities} hwdecAvailable={hwdecAvailable} />}
-          {activeNav === 'audio' && <AudioPage {...pageProps} capabilities={capabilities} />}
+          {activeNav === 'video' && <VideoPage {...pageProps} capabilities={deviceCapabilities} hwdecAvailable={hwdecAvailable} />}
+          {activeNav === 'audio' && <AudioPage {...pageProps} capabilities={deviceCapabilities} />}
           {activeNav === 'control' && <ControlPage {...pageProps} />}
           {activeNav === 'display' && <DisplayPage {...pageProps} />}
           {activeNav === 'recording' && <RecordingPage {...pageProps} />}

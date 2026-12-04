@@ -29,6 +29,8 @@ export function StudioPage(props: PageBaseProps & {
   const stateLabel = session.status === 'live' ? 'MIRRORING' : session.status.replace('-', ' ').toUpperCase()
   const updateAvailable = Boolean(runtime && isNewerVersion(runtime.latestVersion, runtime.installedVersion))
   const managedRuntime = runtime?.source === 'managed'
+  // A phone that left with auto-reconnect off ended its session; only a running or waiting one blocks an update.
+  const sessionBusy = sessionActive(session, config.autoReconnect)
   const [dismissedUpdate, setDismissedUpdate] = useState(() => { try { return localStorage.getItem(DISMISSED_UPDATE_KEY) || '' } catch { return '' } })
   const dismissUpdate = () => {
     const version = runtime?.latestVersion || ''
@@ -65,8 +67,8 @@ export function StudioPage(props: PageBaseProps & {
 
     {runtime?.installed && updateAvailable && dismissedUpdate !== runtime.latestVersion && <section className="runtime-setup-bar update">
       <div className="setup-icon"><Download size={19} /></div>
-      <div><strong>Scrcpy {runtime.latestVersion} is available</strong><span>You have {runtime.installedVersion}. {!managedRuntime ? 'This copy was chosen manually, so update it outside the app.' : session.status !== 'offline' && session.status !== 'error' ? 'Stop mirroring to update.' : 'The update comes from the official release and is verified before it replaces the current runtime.'}</span></div>
-      {managedRuntime && <button className="primary small" onClick={onInstall} disabled={installing || (session.status !== 'offline' && session.status !== 'error')}>{installing ? `${installProgress.progress}%` : 'Update runtime'}</button>}
+      <div><strong>Scrcpy {runtime.latestVersion} is available</strong><span>You have {runtime.installedVersion}. {!managedRuntime ? 'This copy was chosen manually, so update it outside the app.' : sessionBusy ? 'Stop mirroring to update.' : 'The update comes from the official release and is verified before it replaces the current runtime.'}</span></div>
+      {managedRuntime && <button className="primary small" onClick={onInstall} disabled={installing || sessionBusy}>{installing ? `${installProgress.progress}%` : 'Update runtime'}</button>}
       <button className="secondary" onClick={() => { api.openExternal(runtime.releaseUrl).catch(() => undefined) }}>Release notes</button>
       <button className="icon-button tiny" aria-label="Dismiss update notice" title="Not now" onClick={dismissUpdate}><X size={14} /></button>
       {installing && <div className="runtime-progress"><span style={{ width: `${installProgress.progress}%` }} /></div>}

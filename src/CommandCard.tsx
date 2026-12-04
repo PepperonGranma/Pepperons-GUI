@@ -1,8 +1,8 @@
-import { useContext, useEffect, useRef, useState } from 'react'
+import { useContext } from 'react'
 import { Play, Plus, X } from 'lucide-react'
 import { allowedDescription } from '../electron/command-constraints.mjs'
 import { validateOptionValue } from '../electron/scrcpy-args.mjs'
-import { FIELD_COMMIT_DELAY_MS, RuntimeVersionContext } from './controls'
+import { RuntimeVersionContext, useDraft } from './controls'
 import type { CliOption } from './types'
 
 export function ConstraintDetails({ option }: { option: CliOption }) {
@@ -26,32 +26,15 @@ export function CommandCard({ option, current, onChange, oneShot, canRun, onRun 
   canRun: boolean
   onRun(): void
 }) {
-  // Edits are local drafts until the user pauses, presses Enter or leaves the field, so
-  // a half-typed value never restarts a running session (or splits its recording).
-  // Invalid drafts are never committed. External changes (e.g. a loaded profile) replace drafts.
+  // Edits are local drafts (see useDraft). External changes, such as a loaded profile, replace them.
   const runtimeVersion = useContext(RuntimeVersionContext)
-  const [draft, setDraft] = useState<string | null>(null)
-  const timer = useRef<number | undefined>(undefined)
-  useEffect(() => { window.clearTimeout(timer.current); setDraft(null) }, [current])
-  useEffect(() => () => window.clearTimeout(timer.current), [])
   const committed = typeof current === 'string' ? current : ''
   const problem = (next: string) => next.trim() ? validateOptionValue(option.name, next.trim(), runtimeVersion) : ''
-  const value = draft ?? committed
+  const { draft, shown: value, change: changeValue, commit, discard } = useDraft(committed, onChange, problem, current)
   const error = problem(value)
   const enabled = current === true || (typeof current === 'string' && current.length > 0)
   const unavailable = option.runtimeAvailable === false
   const clearable = enabled || draft !== null
-  const commit = (next: string) => {
-    window.clearTimeout(timer.current)
-    if (problem(next)) return
-    setDraft(null)
-    if (next !== committed) onChange(next)
-  }
-  const changeValue = (next: string) => {
-    setDraft(next)
-    window.clearTimeout(timer.current)
-    timer.current = window.setTimeout(() => commit(next), FIELD_COMMIT_DELAY_MS)
-  }
   return <div className={`option-row ${enabled ? 'enabled' : ''} ${unavailable ? 'unavailable' : ''}`} data-command={option.name}>
     <div className="option-copy">
       <span className="option-category">{option.category} · {unavailable ? 'UNAVAILABLE IN RUNTIME' : option.source === 'runtime' ? 'RUNTIME' : 'FALLBACK'}</span>
@@ -68,7 +51,7 @@ export function CommandCard({ option, current, onChange, oneShot, canRun, onRun 
               onBlur={event => commit(event.currentTarget.value)} onKeyDown={event => { if (event.key === 'Enter') commit(event.currentTarget.value) }}
               placeholder={option.valueHint || 'value'} spellCheck={false} />
             <button disabled={unavailable} className={clearable ? 'active' : ''} aria-label={clearable ? `Clear ${option.name}` : option.optionalValue ? `Enable ${option.name} without a value` : `Focus ${option.name}`} title={clearable ? 'Clear value' : option.optionalValue ? 'Enable without a value' : 'Enter a value'} onClick={event => {
-              if (clearable) { window.clearTimeout(timer.current); setDraft(null); onChange('') }
+              if (clearable) { discard(); onChange('') }
               else if (option.optionalValue) onChange(true)
               else (event.currentTarget.previousElementSibling as HTMLInputElement | null)?.focus()
             }}>{clearable ? <X size={15} /> : <Plus size={15} />}</button></>}
