@@ -27,7 +27,7 @@ body:
     id: app-version
     attributes:
       label: Pepperon GUI version
-      placeholder: 1.5.1 (installer) or a commit hash
+      placeholder: 1.5.2 (installer) or a commit hash
     validations:
       required: true
   - type: input
