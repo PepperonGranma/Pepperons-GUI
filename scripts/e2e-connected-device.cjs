@@ -1,4 +1,5 @@
 const { setTimeout: delay } = require('node:timers/promises');
+const { requireTestProfile, restoreSavedSettings } = require('./e2e-test-profile.cjs');
 
 const DEBUG_URL = process.env.SCRCPY_STUDIO_DEBUG_URL || 'http://127.0.0.1:9222';
 const WAIT_MS = 30_000;
@@ -105,6 +106,7 @@ async function main() {
   };
 
   await send('Runtime.enable');
+  await requireTestProfile(evaluate);
   const originalConfig = await evaluate(`localStorage.getItem('scrcpy-studio:config')`);
   try {
   const prepared = await evaluate(`(() => {
@@ -355,14 +357,8 @@ async function main() {
   await send('Emulation.clearDeviceMetricsOverride');
   console.log('RESULT connected-device end-to-end test passed');
   } finally {
-    await evaluate(`(async () => {
-      await window.scrcpyStudio.stop().catch(() => undefined);
-      const original = ${JSON.stringify('CONFIG_PLACEHOLDER')};
-      if (original === null) localStorage.removeItem('scrcpy-studio:config');
-      else localStorage.setItem('scrcpy-studio:config', original);
-      location.reload();
-    })()` .replace(JSON.stringify('CONFIG_PLACEHOLDER'), JSON.stringify(originalConfig))).catch(() => undefined);
-    await delay(3500);
+    await evaluate(`window.scrcpyStudio.stop().catch(() => undefined)`).catch(() => undefined);
+    await restoreSavedSettings(evaluate, { 'scrcpy-studio:config': originalConfig });
     socket.close();
   }
 }

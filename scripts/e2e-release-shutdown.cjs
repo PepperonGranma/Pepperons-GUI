@@ -4,6 +4,7 @@ const os = require('node:os')
 const path = require('node:path')
 const { execFileSync } = require('node:child_process')
 const { setTimeout: delay } = require('node:timers/promises')
+const { requireTestProfile } = require('./e2e-test-profile.cjs')
 
 const DEBUG_URL = process.env.SCRCPY_STUDIO_DEBUG_URL || 'http://127.0.0.1:9444'
 const MODE = process.argv[2]
@@ -81,6 +82,7 @@ async function main() {
   }
   const adbBefore = processCount('adb.exe')
   const { socket, evaluate, send, resourceRequests } = await connect()
+  await requireTestProfile(evaluate).catch((error) => { socket.close(); throw error })
   const waitState = (expression, label, timeout) => waitFor(
     () => evaluate(`(async()=>{const s=await window.scrcpyStudio.getSessionState();return ${expression}})()`),
     label,

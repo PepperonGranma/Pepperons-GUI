@@ -1,5 +1,6 @@
 const assert = require('node:assert/strict')
 const { setTimeout: delay } = require('node:timers/promises')
+const { requireTestProfile, restoreSavedSettings } = require('./e2e-test-profile.cjs')
 
 const DEBUG_URL = process.env.SCRCPY_STUDIO_DEBUG_URL || 'http://127.0.0.1:9222'
 const STORAGE_KEYS = ['scrcpy-studio:config', 'scrcpy-studio:profiles', 'scrcpy-studio:onboarding-v1']
@@ -71,6 +72,7 @@ async function main() {
   }
 
   await send('Runtime.enable')
+  await requireTestProfile(evaluate)
   const backup = await evaluate(`Object.fromEntries(${JSON.stringify(STORAGE_KEYS)}.map(key=>[key,localStorage.getItem(key)]))`)
   try {
     await wait(`!document.querySelector('.startup-loader')`, 'startup loader', 10_000)
@@ -358,8 +360,7 @@ async function main() {
     assert.deepEqual(await evaluate(`[...document.querySelectorAll('.profile-card h3')].map(e=>e.textContent).sort()`), ['Profile 1', 'Profile 2'], 'Profiles did not persist across relaunch')
     console.log('PASS profile repair, save, load, preset sync, rename, duplicate guard, cancel/delete, naming and persistence')
   } finally {
-    await evaluate(`(() => { const backup=${JSON.stringify(backup)}; for (const key of ${JSON.stringify(STORAGE_KEYS)}) backup[key]===null ? localStorage.removeItem(key) : localStorage.setItem(key,backup[key]); location.reload() })()`).catch(() => undefined)
-    await delay(3500)
+    await restoreSavedSettings(evaluate, backup)
     socket.close()
   }
 }

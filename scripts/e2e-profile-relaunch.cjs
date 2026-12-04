@@ -1,5 +1,6 @@
 const assert = require('node:assert/strict')
 const { setTimeout: delay } = require('node:timers/promises')
+const { requireTestProfile } = require('./e2e-test-profile.cjs')
 
 const DEBUG_URL = process.env.SCRCPY_STUDIO_DEBUG_URL || 'http://127.0.0.1:9222'
 const MODE = process.argv[2]
@@ -34,6 +35,7 @@ async function main() {
     })
     socket.send(JSON.stringify({ id: requestId, method: 'Runtime.evaluate', params: { expression, returnByValue: true } }))
   })
+  await requireTestProfile(evaluate)
   if (MODE === 'stage') {
     const staged = await evaluate(`(() => {
       const original=localStorage.getItem('scrcpy-studio:profiles');

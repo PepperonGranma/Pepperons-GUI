@@ -1,11 +1,12 @@
 const assert = require('node:assert/strict')
 const { setTimeout: delay } = require('node:timers/promises')
+const { requireTestProfile, restoreSavedSettings } = require('./e2e-test-profile.cjs')
 
-// Run against npm run start:debug. No extra browser-testing dependency required.
+// Run with npm run test:e2e. No extra browser-testing dependency required.
 async function main() {
   const targets = await (await fetch(`${process.env.SCRCPY_STUDIO_DEBUG_URL || 'http://127.0.0.1:9222'}/json`)).json()
   const target = targets.find((item) => item.type === 'page' && item.title.replace(/&#39;/g, "'") === "Pepperon GUI")
-  assert(target, "Start Pepperon GUI with npm run start:debug first")
+  assert(target, "Start Pepperon GUI on a test profile with npm run test:e2e -- --open first")
   const socket = new WebSocket(target.webSocketDebuggerUrl)
   await new Promise((resolve, reject) => {
     socket.addEventListener('open', resolve, { once: true })
@@ -234,6 +235,7 @@ async function main() {
     assert.equal(snapshots[0].primary, snapshots[1].primary, 'Highlight must not replace Primary Accent')
     console.log(`PASS ${mode} Highlight updates eight interface details independently of Primary Accent`)
   }
+  await requireTestProfile(evaluate).catch((error) => { socket.close(); throw error })
   if (process.argv.includes('--guide-only')) {
     const original = await evaluate(`({config:localStorage.getItem('scrcpy-studio:config'),theme:localStorage.getItem('scrcpy-studio:theme'),onboarding:localStorage.getItem(${JSON.stringify(onboardingKey)})})`)
     try {
@@ -247,7 +249,7 @@ async function main() {
       console.log('RESULT Starter Guide tests passed without changing session settings')
     } finally {
       await send('Emulation.clearDeviceMetricsOverride').catch(() => undefined)
-      await evaluate(`(() => { const value=${JSON.stringify(original.onboarding)}; value === null ? localStorage.removeItem(${JSON.stringify(onboardingKey)}) : localStorage.setItem(${JSON.stringify(onboardingKey)},value); location.reload() })()`).catch(() => undefined)
+      await restoreSavedSettings(evaluate, { [onboardingKey]: original.onboarding })
       socket.close()
     }
     return
@@ -368,7 +370,7 @@ async function main() {
     console.log('RESULT interface tests passed')
   } finally {
     await send('Emulation.clearDeviceMetricsOverride').catch(() => undefined)
-    await evaluate(`(() => { const saved=${JSON.stringify(saved)}; for (const key of ['theme','config']) { saved[key] === null ? localStorage.removeItem('scrcpy-studio:'+key) : localStorage.setItem('scrcpy-studio:'+key, saved[key]) } saved.onboarding === null ? localStorage.removeItem(${JSON.stringify(onboardingKey)}) : localStorage.setItem(${JSON.stringify(onboardingKey)},saved.onboarding); location.reload() })()`).catch(() => undefined)
+    await restoreSavedSettings(evaluate, { 'scrcpy-studio:theme': saved.theme, 'scrcpy-studio:config': saved.config, [onboardingKey]: saved.onboarding })
     socket.close()
   }
 }

@@ -4,6 +4,7 @@ const os = require('node:os')
 const path = require('node:path')
 const { execFileSync } = require('node:child_process')
 const { setTimeout: delay } = require('node:timers/promises')
+const { requireTestProfile, restoreSavedSettings } = require('./e2e-test-profile.cjs')
 
 const DEBUG_URL = process.env.SCRCPY_STUDIO_DEBUG_URL || 'http://127.0.0.1:9222'
 const STORAGE_KEYS = ['scrcpy-studio:config', 'scrcpy-studio:profiles', 'scrcpy-studio:theme', 'scrcpy-studio:onboarding-v1']
@@ -76,6 +77,7 @@ async function main() {
   }
 
   await send('Runtime.enable')
+  await requireTestProfile(evaluate)
   const backup = await evaluate(`Object.fromEntries(${JSON.stringify(STORAGE_KEYS)}.map(key=>[key,localStorage.getItem(key)]))`)
   const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'pepperon-gui-hardening-'))
   let adbPath = 'adb.exe'
@@ -83,6 +85,8 @@ async function main() {
   let originalShowTouches = ''
   let originalStayAwake = ''
   let completed = false
+  let appRestored = false
+  let phoneRestored = false
   const adb = (args) => execFileSync(adbPath, args, { encoding: 'utf8', windowsHide: true }).trim()
   try {
     await wait(`document.readyState==='complete' && !document.querySelector('.startup-loader')`, 'initial application')
@@ -354,15 +358,25 @@ async function main() {
     await evaluate(`window.scrcpyStudio.stop().catch(()=>undefined)`).catch(() => undefined)
     await delay(500)
     if (serial) {
-      try { adb(['-s', serial, 'shell', 'settings', 'put', 'system', 'show_touches', originalShowTouches || '0']) } catch {}
-      try { adb(['-s', serial, 'shell', 'settings', 'put', 'global', 'stay_on_while_plugged_in', originalStayAwake || '0']) } catch {}
+      const settings = [['system', 'show_touches', originalShowTouches || '0'], ['global', 'stay_on_while_plugged_in', originalStayAwake || '0']]
+      for (const [namespace, name, value] of settings) {
+        try { adb(['-s', serial, 'shell', 'settings', 'put', namespace, name, value]) } catch {}
+      }
+      const wrong = settings.filter(([namespace, name, value]) => {
+        try { return adb(['-s', serial, 'shell', 'settings', 'get', namespace, name]) !== value } catch { return true }
+      })
+      phoneRestored = !wrong.length
+      if (!phoneRestored) {
+        console.error(`FAIL phone settings on ${serial} were not restored: ${wrong.map(([, name, value]) => `${name} (should be ${value})`).join(', ')}`)
+        process.exitCode = 1
+      }
     }
-    await evaluate(`(() => { const backup=${JSON.stringify(backup)}; for(const key of ${JSON.stringify(STORAGE_KEYS)}) backup[key]===null ? localStorage.removeItem(key) : localStorage.setItem(key,backup[key]); location.reload() })()`).catch(() => undefined)
-    await delay(3500)
+    appRestored = await restoreSavedSettings(evaluate, backup)
     if (tempRoot.startsWith(`${os.tmpdir()}${path.sep}`)) fs.rmSync(tempRoot, { recursive: true, force: true })
     socket.close()
   }
-  if (completed) console.log('RESULT hardening tests passed; application and phone settings restored')
+  if (completed && appRestored && phoneRestored) console.log('RESULT hardening tests passed; application and phone settings restored')
+  else if (completed) console.error('RESULT hardening tests passed, but settings were not all restored')
 }
 
 main().catch((error) => {

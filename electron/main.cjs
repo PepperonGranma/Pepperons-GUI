@@ -19,7 +19,11 @@ for (const stream of [process.stdout, process.stderr]) {
 
 const APP_NAME = "Pepperon GUI"
 // Keep the existing runtime, preferences, and Chromium profile across the rebrand.
-const settingsDirectory = path.join(app.getPath('appData'), 'scrcpy-studio')
+// PEPPERON_PROFILE_DIR runs the app on another profile instead: the device tests use
+// it so they never touch a person's own settings.
+const settingsDirectory = process.env.PEPPERON_PROFILE_DIR
+  ? path.resolve(process.env.PEPPERON_PROFILE_DIR)
+  : path.join(app.getPath('appData'), 'scrcpy-studio')
 fs.mkdirSync(settingsDirectory, { recursive: true })
 app.setName(APP_NAME)
 app.setPath('userData', settingsDirectory)

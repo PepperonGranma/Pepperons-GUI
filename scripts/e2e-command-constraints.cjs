@@ -1,5 +1,6 @@
 const assert = require('node:assert/strict')
 const { setTimeout: delay } = require('node:timers/promises')
+const { requireTestProfile, restoreSavedSettings } = require('./e2e-test-profile.cjs')
 
 async function main() {
   const debugUrl = process.env.SCRCPY_STUDIO_DEBUG_URL || 'http://127.0.0.1:9222'
@@ -43,6 +44,7 @@ async function main() {
     await delay(150)
   }
   const config = () => evaluate(`JSON.parse(localStorage.getItem('scrcpy-studio:config'))`)
+  await requireTestProfile(evaluate).catch((error) => { socket.close(); throw error })
   const backup = await evaluate(`localStorage.getItem('scrcpy-studio:config')`)
   try {
     await wait('!document.querySelector(".startup-loader")', 'startup loader')
@@ -115,7 +117,7 @@ async function main() {
     console.log('PASS runtime metadata, subtle card details, non-persisting inline errors, zeroes, formatting, suffixes, discrete values, and IPC enforcement')
   } finally {
     await send('Emulation.clearDeviceMetricsOverride').catch(() => undefined)
-    await evaluate(`localStorage.setItem('scrcpy-studio:config',${JSON.stringify(backup)}); location.reload()`).catch(() => undefined)
+    await restoreSavedSettings(evaluate, { 'scrcpy-studio:config': backup })
     socket.close()
   }
 }

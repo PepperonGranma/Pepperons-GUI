@@ -35,6 +35,7 @@
     "start": "electron .",
     "start:debug": "electron . --remote-debugging-port=9222",
     "test": "node --test \"test/*.test.mjs\" && node scripts/test-command-constraints.cjs",
+    "test:e2e": "node scripts/e2e-run.cjs",
     "test:device": "node scripts/e2e-connected-device.cjs",
     "test:commands": "node scripts/e2e-command-profile.cjs",
     "test:hardening": "node scripts/e2e-hardening.cjs",

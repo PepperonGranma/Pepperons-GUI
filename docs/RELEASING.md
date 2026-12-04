@@ -37,29 +37,42 @@ and tested installer — the workflow only repeats the build as a check and uplo
 
 ## Smoke and regression tests
 
-Launch the **packaged or installed** executable with a unique
-`--remote-debugging-port=PORT`, set `SCRCPY_STUDIO_DEBUG_URL` to its localhost URL,
-and run:
+The device tests change saved settings, profiles and phone settings while they run,
+so they run only against the app on a **throwaway profile**, never your own:
 
 ```powershell
-npm run test:commands
-npm run test:constraints
-npm run test:constraint-ui
-npm run test:ui
-npm run test:guide
-npm run test:device
-npm run test:hardening
+npm test
+npm run test:e2e
 ```
 
-For startup regressions, set `PEPPERON_TEST_EXE` to that same packaged/installed
-EXE and run `npm run test:startup`. It checks the first loader frames, repeated
-launches, settings preservation, and restoring the existing minimized window.
-Leave the primary window open during the test. For a development launch, omit
-`PEPPERON_TEST_EXE`; `node scripts/e2e-startup.cjs --unit-only` checks the main-process
-lifecycle without launching an app. Close all older app versions before testing;
-pre-0.1.2 builds do not participate in the single-instance lock.
+`test:e2e` copies the scrcpy runtime from your profile into a temporary one and starts
+the app there (`PEPPERON_PROFILE_DIR`). It then runs every device suite in turn
+(`commands`, `constraint-ui`, `ui`, `guide`, `device`, `hardening`, `startup`), closes
+the app normally, and deletes the profile. Your own settings are only read, for the
+runtime copy. Name suites to run only those: `npm run test:e2e -- hardening device`.
 
-`SCRCPY_TEST_SERIAL` optionally selects the phone for `test:device`.
+- The app tested is `release/win-unpacked` by default. Pass `--exe=PATH`, or set
+  `PEPPERON_TEST_EXE`, for an installed copy. It must support `PEPPERON_PROFILE_DIR`
+  (newer than 1.5.2). The launcher stops before changing anything if the app opened
+  your own profile instead.
+- `--port=N` sets the debug port (default 9333).
+- Each suite checks for the launcher's mark and refuses any other profile. Each one also
+  verifies that it put the profile's settings back. The hardening suite does the same
+  for the phone's settings.
+- The test window keeps full speed when covered or minimized.
+- Close your own Pepperon GUI first: the suites count every scrcpy process.
+- `SCRCPY_TEST_SERIAL` optionally selects the phone for the `device` suite.
+
+To run one suite, or the release probes below, start the app on a test profile and
+leave it open with `npm run test:e2e -- --open`. Then set `SCRCPY_STUDIO_DEBUG_URL` to
+the URL it prints and run, for example, `npm run test:hardening`. Pass
+`--profile=DIR` to keep the profile, so the app restarts on it between stages.
+
+The `startup` suite checks the first loader frames and repeated launches. It also checks
+that settings are kept and that the existing minimized window is restored.
+`node scripts/e2e-startup.cjs --unit-only` checks the main-process lifecycle without
+launching an app.
+
 `scripts/e2e-profile-relaunch.cjs stage|verify` requires a complete app restart
 between stages. `scripts/e2e-release-shutdown.cjs` covers `security`, `offline`,
 `idle`, `mirroring`, `applying`, `recording`, `persist-stage`, and `persist-verify`.
