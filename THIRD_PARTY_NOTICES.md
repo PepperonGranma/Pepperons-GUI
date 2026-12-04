@@ -10,14 +10,14 @@ own licenses and are not relicensed by this project.
 | [Electron](https://github.com/electron/electron) | 44.2.0 | MIT | `LICENSE.electron.txt` beside the installed executable |
 | Chromium and Electron runtime components | Electron 44.2.0 distribution | Multiple | `LICENSES.chromium.html` beside the executable |
 | Node.js | Electron 44.2.0 distribution | MIT and bundled notices | Node.js section of `LICENSES.chromium.html` |
-| React, React DOM, Scheduler | 19.2.8 / 19.2.8 / 0.27.0 | MIT | `licenses/react-MIT.txt` |
-| Lucide React | 0.468.0 | ISC | `licenses/lucide-ISC.txt` |
+| React, React DOM, Scheduler | 19.3.1 / 19.3.1 / 0.28.0 | MIT | `licenses/react-MIT.txt` |
+| Lucide React | 1.85.0 | ISC | `licenses/lucide-ISC.txt` |
 | Feather icon designs incorporated by Lucide | 4.29.2 lineage | MIT | `licenses/feather-MIT.txt` |
 | adm-zip | 0.6.1 | MIT | `licenses/adm-zip-MIT.txt` |
 
-The Lucide ISC notice credits Cole Bemis for the Feather portions. The separate
-Feather MIT notice, including its 2013–2023 Cole Bemis copyright, is included
-in full as requested by that upstream license.
+The Lucide notice lists the icons derived from Feather and carries Feather's MIT
+license for them. The separate Feather MIT notice, including its 2013–2023 Cole
+Bemis copyright, is also included in full as requested by that upstream license.
 
 Electron's Chromium notice collection covers the runtime libraries embedded in
 that distribution. The application icon and in-app mascot are the maintainer's

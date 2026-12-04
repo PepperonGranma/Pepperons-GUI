@@ -1,5 +1,6 @@
 import { useEffect, useRef, type ReactNode } from 'react'
-import { ArrowRight, AudioLines, Command, Download, Gamepad2, Github, Info, Monitor, Play, Save, Sparkles, Usb, Video, type LucideIcon } from 'lucide-react'
+import { ArrowRight, AudioLines, Command, Download, Gamepad2, Info, Monitor, Play, Save, Sparkles, Usb, Video, type LucideIcon } from 'lucide-react'
+import { Github } from './icons'
 import type { NavId } from './types'
 
 type GuideLink = { page: NavId; label: string }

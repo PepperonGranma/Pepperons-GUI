@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
-import { Activity, AudioLines, Check, CircleDot as Record, Command, Copy, Gamepad2, Github, LayoutDashboard, Menu, Minus, Monitor, Palette, Save, Search, Square, Video, X } from 'lucide-react'
+import { Activity, AudioLines, Check, CircleDot as Record, Command, Copy, Gamepad2, LayoutDashboard, Menu, Minus, Monitor, Palette, Save, Search, Square, Video, X } from 'lucide-react'
+import { Github } from './icons'
 import { withConstraints } from '../electron/command-constraints.mjs'
 import { formatCommand, platformIssue } from '../electron/scrcpy-args.mjs'
 import { api } from './api'
