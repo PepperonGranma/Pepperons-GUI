@@ -68,7 +68,7 @@ npm run dev
 ```
 
 `npm ci` uses the reviewed lockfile. Development requires Node.js 22.12 or newer;
-Node.js 24 is the release-validation environment.
+Node.js 26 is the release-validation environment.
 
 ## First connection
 

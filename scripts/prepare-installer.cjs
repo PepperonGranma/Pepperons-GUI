@@ -9,7 +9,7 @@ let originalPlugins
 
 exports.default = async function prepareInstaller(context) {
   if (context.electronPlatformName !== 'win32') return
-  assert.equal(require('app-builder-lib/package.json').version, '26.16.0', 'Review installer templates before changing electron-builder')
+  assert.equal(require('app-builder-lib/package.json').version, '26.18.0', 'Review installer templates before changing electron-builder')
   const root = context.packager.projectDir
   const output = path.join(root, '.cache', 'nsis-templates')
   const resources = path.join(root, '.cache', 'nsis-resources')
@@ -67,7 +67,7 @@ exports.default = async function prepareInstaller(context) {
       // StdUtils' remaining two call sites belong only to the NSIS web target.
       // This project builds the offline NSIS target and rejects that drift below.
       assert(!/WinShell::/i.test(source), `Unreviewed shortcut operation in ${file}`)
-      await fs.writeFile(path.join(output, file), '; Adapted for Pepperon\'s GUI: Shell calls use the project System/COM macros.\n; Upstream electron-builder 26.16.0, MIT; see licenses/electron-builder-MIT.txt.\n' + source)
+      await fs.writeFile(path.join(output, file), '; Adapted for Pepperon\'s GUI: Shell calls use the project System/COM macros.\n; Upstream electron-builder 26.18.0, MIT; see licenses/electron-builder-MIT.txt.\n' + source)
     }
   }
   assert.equal(replaced, 10, 'Pinned shortcut call sites changed; review before packaging')

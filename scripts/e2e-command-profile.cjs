@@ -168,7 +168,7 @@ async function main() {
     await delay(250)
     assert.equal(await evaluate(`JSON.parse(localStorage.getItem('scrcpy-studio:config')).newDisplay`), false)
 
-    assert(await evaluate(`(() => { const row=[...document.querySelectorAll('.option-row')].find(item=>item.querySelector('code')?.textContent==='--new-display'); const input=row?.querySelector('.option-editor input'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'/240'); input.dispatchEvent(new Event('input',{bubbles:true})); return Boolean(input) })()`), 'New-display DPI-only value field was not found')
+    assert(await evaluate(`(() => { const row=[...document.querySelectorAll('.option-row')].find(item=>item.querySelector('code')?.textContent==='--new-display'); const input=row?.querySelector('.option-editor input'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'/240'); input.dispatchEvent(new Event('input',{bubbles:true})); input.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true})); return Boolean(input) })()`), 'New-display DPI-only value field was not found')
     await delay(250)
     assert.deepEqual(await evaluate(`(() => { const c=JSON.parse(localStorage.getItem('scrcpy-studio:config')); return {enabled:c.newDisplay,size:c.newDisplaySize,dpi:c.newDisplayDpi} })()`), { enabled: true, size: '', dpi: '240' }, 'DPI-only new-display value was split incorrectly')
     await nav('Studio')
@@ -193,6 +193,9 @@ async function main() {
 
     await evaluate(`(() => { const input=document.querySelector('[aria-label="Search commands"]'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'--window-title'); input.dispatchEvent(new Event('input',{bubbles:true})) })()`)
     await wait(`[...document.querySelectorAll('.option-row code')].some(code=>code.textContent==='--window-title')`, 'value-command result')
+    // The user's own settings may already hold a window title; the backup restores it at the end.
+    await evaluate(`(() => { const row=[...document.querySelectorAll('.option-row')].find(item=>item.querySelector('code')?.textContent==='--window-title'); row?.querySelector('button[aria-label^="Clear"]')?.click() })()`)
+    await delay(250)
     assert(await evaluate(`(() => { const row=[...document.querySelectorAll('.option-row')].find(item=>item.querySelector('code')?.textContent==='--window-title'); const button=row.querySelector('button[aria-label^="Focus"]'); button.click(); return document.activeElement===row.querySelector('input') && row.querySelector('input').value==='' })()`), 'Empty value action inserted a placeholder instead of focusing the field')
     console.log('PASS command search, CTRL + K, optional values, device-selector exclusivity and safe empty-value editing')
 

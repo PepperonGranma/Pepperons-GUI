@@ -6,7 +6,7 @@ branding or packaging changes: they preserve installed upgrades and saved profil
 
 ## Reproducible build
 
-Use Node.js 22.12+ (Node 24 is used for release validation), then:
+Use Node.js 22.12+ (Node 26 is used for release validation), then:
 
 ```powershell
 npm ci
@@ -111,5 +111,5 @@ For a trusted release, obtain a legitimate Windows code-signing identity first:
   production certificate. Signing does not guarantee immediate SmartScreen reputation.
 
 Configuration above is for the pinned builder **26.x** schema, not the redesigned
-27.x prerelease schema. References: [builder 26 Windows options](https://github.com/electron-userland/electron-builder/blob/electron-builder%4026.16.0/packages/app-builder-lib/src/options/winOptions.ts),
+27.x prerelease schema. References: [builder 26 Windows options](https://github.com/electron-userland/electron-builder/blob/electron-builder%4026.18.0/packages/app-builder-lib/src/options/winOptions.ts),
 [Electron migration notes](https://www.electronjs.org/docs/latest/breaking-changes).

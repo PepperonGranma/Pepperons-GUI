@@ -7,11 +7,11 @@ own licenses and are not relicensed by this project.
 
 | Component | Version | License | Packaged notice |
 | --- | ---: | --- | --- |
-| [Electron](https://github.com/electron/electron) | 44.2.0 | MIT | `LICENSE.electron.txt` beside the installed executable |
-| Chromium and Electron runtime components | Electron 44.2.0 distribution | Multiple | `LICENSES.chromium.html` beside the executable |
-| Node.js | Electron 44.2.0 distribution | MIT and bundled notices | Node.js section of `LICENSES.chromium.html` |
+| [Electron](https://github.com/electron/electron) | 45.6.1 | MIT | `LICENSE.electron.txt` beside the installed executable |
+| Chromium and Electron runtime components | Electron 45.6.1 distribution | Multiple | `LICENSES.chromium.html` beside the executable |
+| Node.js | Electron 45.6.1 distribution | MIT and bundled notices | Node.js section of `LICENSES.chromium.html` |
 | React, React DOM, Scheduler | 19.3.1 / 19.3.1 / 0.28.0 | MIT | `licenses/react-MIT.txt` |
-| Lucide React | 1.85.0 | ISC | `licenses/lucide-ISC.txt` |
+| Lucide React | 1.87.0 | ISC | `licenses/lucide-ISC.txt` |
 | Feather icon designs incorporated by Lucide | 4.29.2 lineage | MIT | `licenses/feather-MIT.txt` |
 | adm-zip | 0.6.1 | MIT | `licenses/adm-zip-MIT.txt` |
 
@@ -27,7 +27,7 @@ video, audio, or font files.
 
 ## Included in the Windows installer
 
-The installer is generated from the MIT-licensed electron-builder 26.16.0 NSIS
+The installer is generated from the MIT-licensed electron-builder 26.18.0 NSIS
 templates. Pepperon GUI makes a small, documented template adaptation at build
 time; the full upstream notice is in `licenses/electron-builder-MIT.txt`.
 
