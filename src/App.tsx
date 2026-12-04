@@ -264,14 +264,19 @@ export default function App() {
     })
     const removeInstall = api.onInstallProgress(setInstallProgress)
     // A hidden, idle window has nothing to react to; resume as soon as it is shown.
+    // Paced by the main process: this window's own timers slow to about once a minute
+    // while it is hidden, which is most of the time a phone is being mirrored. A check
+    // still waiting on adb is not overlapped, so a late answer cannot overwrite a newer one.
+    let polling = false
     const pollDevices = () => {
-      if (document.hidden && sessionRef.current.status === 'offline' && !configRef.current.autoStartOnConnect) return
-      refreshDevices()
+      if (polling || (document.hidden && sessionRef.current.status === 'offline' && !configRef.current.autoStartOnConnect)) return
+      polling = true
+      refreshDevices().catch(() => undefined).finally(() => { polling = false })
     }
     const onVisible = () => { if (!document.hidden) refreshDevices() }
     document.addEventListener('visibilitychange', onVisible)
-    const interval = window.setInterval(pollDevices, 5000)
-    return () => { mounted = false; document.removeEventListener('visibilitychange', onVisible); if (exitTimer) window.clearTimeout(exitTimer); removeLog(); removeState(); removeInstall(); window.clearInterval(interval) }
+    const removeDevicePoll = api.onDevicePoll(pollDevices)
+    return () => { mounted = false; document.removeEventListener('visibilitychange', onVisible); if (exitTimer) window.clearTimeout(exitTimer); removeLog(); removeState(); removeInstall(); removeDevicePoll() }
   }, [addLog, refreshDevices, refreshRuntime])
 
   useEffect(() => { localStorage.setItem('scrcpy-studio:config', JSON.stringify(config)) }, [config])

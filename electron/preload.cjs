@@ -43,4 +43,9 @@ contextBridge.exposeInMainWorld('scrcpyStudio', {
     ipcRenderer.on('runtime:install-progress', listener)
     return () => ipcRenderer.removeListener('runtime:install-progress', listener)
   },
+  onDevicePoll: (callback) => {
+    const listener = () => callback()
+    ipcRenderer.on('device:poll', listener)
+    return () => ipcRenderer.removeListener('device:poll', listener)
+  },
 })

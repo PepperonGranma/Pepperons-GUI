@@ -64,6 +64,8 @@ const APPLY_DEBOUNCE_MS = 250
 const PROFILE_FILE_LIMIT = 2 * 1024 * 1024
 const ZOOM_STEP = 0.5
 const ZOOM_LIMIT = 3
+const DEVICE_POLL_MS = 5000
+let devicePollTimer = null
 
 let tray = null
 // Opt-in desktop behavior, persisted in preferences.json.
@@ -345,6 +347,7 @@ async function listDevices({ timeoutMs } = {}) {
   // adb writes "* daemon not running; starting now…" to stderr; only stdout lists devices.
   const devices = parseDeviceList(result.stdout)
   schedulePendingRestores(devices)
+  if (awaitingReconnect() && devices.some((device) => device.serial === sessionTargetSerial(desiredArgs) && device.usable)) queueReconnect().catch(() => {})
   return devices
 }
 
@@ -583,6 +586,7 @@ const pendingRestores = new Map()
 const overrideId = (serial, key) => `${serial}\n${key}`
 let restoringPending = false
 let restoreQueued = false
+let reconnectQueued = null
 
 // Settings that can change during a session without restarting scrcpy. Turning the
 // screen off is not one: ADB can only send KEYCODE_SLEEP, which locks the phone and
@@ -693,6 +697,25 @@ function schedulePendingRestores(devices) {
     restoreQueued = false
     await flushPendingRestores()
   }).catch(() => {})
+}
+
+// A session waiting for its phone to come back after an unplug.
+function awaitingReconnect() {
+  return sessionIntent && reconnectEnabled && !activeSession && sessionState.status === 'disconnected'
+}
+
+// Reconnects when the window reports the phone back, and also when any device listing
+// shows it: a phone that returns before the window's device check saw it leave never
+// changes the window's list, so the window has nothing to report.
+function queueReconnect() {
+  if (!reconnectQueued) {
+    reconnectQueued = enqueueLifecycle(async () => {
+      reconnectQueued = null
+      // Checked again: the session may have been stopped or restarted meanwhile.
+      return awaitingReconnect() ? reconcileDesired('device reconnected') : sessionState
+    })
+  }
+  return reconnectQueued
 }
 
 function savePendingRestores() {
@@ -1038,9 +1061,7 @@ function registerIpc() {
     }
     // Only a session still waiting for its phone reconnects. One that ended when the
     // phone left stays ended, even if auto-reconnect has been turned on since.
-    if (present && reconnectEnabled && sessionIntent && sessionState.status === 'disconnected') {
-      return enqueueLifecycle(() => reconcileDesired('device reconnected'))
-    }
+    if (present && awaitingReconnect()) return queueReconnect()
     return sessionState
   })
   ipcMain.handle('scrcpy:run-once', async (_event, suppliedArgs) => {
@@ -1210,6 +1231,11 @@ function createWindow() {
 app.whenReady().then(() => {
   registerIpc()
   createWindow()
+  // The window's own timers slow to about once a minute after it has been hidden for a
+  // while (behind the mirror, minimized or in the tray), which delayed reconnects and
+  // auto-start by up to a minute. A message from here reaches a hidden window on time,
+  // so this process paces the window's device check.
+  devicePollTimer = setInterval(() => safeSend('device:poll'), DEVICE_POLL_MS)
   // Collect a runtime folder that an earlier update could not delete while it was in use.
   removeStaleRuntime(path.join(app.getPath('userData'), 'runtime.old')).catch(() => {})
   readPreferences().then((preferences) => {
@@ -1225,6 +1251,7 @@ app.whenReady().then(() => {
 
 // A tray icon left behind lingers in the notification area until hovered.
 app.on('quit', () => {
+  clearInterval(devicePollTimer)
   tray?.destroy()
   tray = null
 })

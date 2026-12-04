@@ -208,15 +208,34 @@ async function main() {
     assert.equal(scrcpyProcessCount(), 1, 'Retry created an invalid process count')
     console.log('PROCESS_DEATH_RECOVERY', JSON.stringify({ killedPid, recoveredPid: current.pid }))
 
+    // The phone never really leaves here, so the next device listing (every few seconds)
+    // reconnects a waiting session by itself. The waiting state is caught as reported.
+    const watchWaiting = () => evaluate(`(() => {
+      window.__sawWaiting = false
+      window.__stopWatching?.()
+      window.__stopWatching = window.scrcpyStudio.onState((s) => { if (s.status === 'disconnected' && s.awaitingDevice === true && !s.running && !s.pid) window.__sawWaiting = true })
+    })()`)
     const desiredBeforeDisconnect = [...current.desiredArgs]
+    await watchWaiting()
     await evaluate(`window.scrcpyStudio.reportDevicePresence(${JSON.stringify(serial)},false)`)
-    await wait(`(async()=>{const s=await window.scrcpyStudio.getSessionState();return s.status==='disconnected'&&!s.running&&!s.pid})()`, 'simulated disconnect')
-    assert.equal(scrcpyProcessCount(), 0, 'Disconnect left scrcpy running')
-    assert.equal((await state()).awaitingDevice, true, 'A disconnect with reconnect on is not reported as waiting for the phone')
+    await wait(`window.__sawWaiting`, 'simulated disconnect waiting for the phone')
     await evaluate(`window.scrcpyStudio.reportDevicePresence(${JSON.stringify(serial)},true)`)
     current = await waitLive()
     assert.deepEqual([...current.desiredArgs].sort(), [...desiredBeforeDisconnect].sort(), 'Reconnect lost desired configuration')
+    // One process: the one the disconnect stopped is gone.
     assert.equal(scrcpyProcessCount(), 1, 'Reconnect created an invalid process count')
+    // A phone back before the window saw it leave is never reported back by the window;
+    // the main process reconnects when a device listing shows it.
+    const pidBeforeListingReconnect = current.pid
+    await watchWaiting()
+    await evaluate(`window.scrcpyStudio.reportDevicePresence(${JSON.stringify(serial)},false)`)
+    await wait(`window.__sawWaiting`, 'a second simulated disconnect waiting for the phone')
+    const waitingSince = Date.now()
+    current = await waitLive()
+    const listingReconnectMs = Date.now() - waitingSince
+    assert.notEqual(current.pid, pidBeforeListingReconnect, 'The session did not reconnect after the phone was listed again')
+    assert(listingReconnectMs < 15_000, `Reconnecting from a device listing took ${listingReconnectMs} ms`)
+    assert.equal(scrcpyProcessCount(), 1, 'Reconnect from a device listing created an invalid process count')
     await evaluate(`window.scrcpyStudio.stop()`)
     await waitStopped()
     await evaluate(`window.scrcpyStudio.start({args:${JSON.stringify(rapidSets[0])},autoReconnect:false})`)
@@ -239,16 +258,18 @@ async function main() {
     assert.equal(endedState.status, 'disconnected', 'An ended session restarted after auto-reconnect was turned on')
     assert.equal(endedState.awaitingDevice, false, 'Turning auto-reconnect on revived an ended session')
     assert.equal(scrcpyProcessCount(), 0, 'An ended session started scrcpy after auto-reconnect was turned on')
+    await watchWaiting()
     await evaluate(`Promise.allSettled([
       window.scrcpyStudio.start({args:${JSON.stringify(rapidSets[0])},autoReconnect:true,reason:'disconnect during start'}),
       window.scrcpyStudio.reportDevicePresence(${JSON.stringify(serial)},false)
     ])`)
-    await wait(`(async()=>{const s=await window.scrcpyStudio.getSessionState();return s.status==='disconnected'&&!s.running&&!s.pid})()`, 'disconnect during start')
+    await wait(`window.__sawWaiting`, 'disconnect during start')
     await evaluate(`window.scrcpyStudio.reportDevicePresence(${JSON.stringify(serial)},true)`)
     await waitLive('--max-fps=55')
     await evaluate(`window.scrcpyStudio.stop()`)
     await waitStopped()
-    console.log('DISCONNECT_RECOVERY', JSON.stringify({ autoReconnect: 'recovered once', duringStart: 'recovered once', disabled: 'stayed disconnected without retry loop', reconnectTurnedOnAfterEnd: 'stayed ended' }))
+    await evaluate(`window.__stopWatching?.()`)
+    console.log('DISCONNECT_RECOVERY', JSON.stringify({ autoReconnect: 'recovered once', fromDeviceListing: `recovered in ${listingReconnectMs} ms`, duringStart: 'recovered once', disabled: 'stayed disconnected without retry loop', reconnectTurnedOnAfterEnd: 'stayed ended' }))
 
     const expectRuntimeFailure = async (label, args) => {
       await evaluate(`window.scrcpyStudio.start({args:${JSON.stringify(args)},autoReconnect:false,reason:${JSON.stringify(label)}})`)

@@ -64,4 +64,5 @@ export const demoApi: StudioApi = {
   onLog() { return () => undefined },
   onState(callback) { stateListener = callback; return () => { stateListener = undefined } },
   onInstallProgress() { return () => undefined },
+  onDevicePoll(callback) { const timer = window.setInterval(callback, 5000); return () => window.clearInterval(timer) },
 }

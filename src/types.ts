@@ -284,6 +284,8 @@ export interface StudioApi {
   onLog(callback: (payload: Omit<LogEntry, 'id' | 'time'>) => void): () => void
   onState(callback: (payload: SessionState) => void): () => void
   onInstallProgress(callback: (payload: { progress: number; message: string }) => void): () => void
+  /** Called every few seconds to check the attached devices, on time even while the window is hidden. */
+  onDevicePoll(callback: () => void): () => void
 }
 
 declare global {
