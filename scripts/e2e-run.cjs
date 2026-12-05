@@ -159,7 +159,7 @@ async function main() {
     const runtimePath = await connection.evaluate(`window.scrcpyStudio.getRuntimeStatus().then((runtime) => runtime.path || '')`)
     const inside = runtimePath ? path.relative(profile, runtimePath) : '..'
     assert(!inside.startsWith('..') && !path.isAbsolute(inside), `The app is not using the test profile (its scrcpy runtime is ${runtimePath || 'missing'}). `
-      + 'Test a build that supports PEPPERON_PROFILE_DIR (newer than 1.5.2), with a scrcpy runtime installed in your own profile to copy.')
+      + 'Test a build that supports PEPPERON_PROFILE_DIR (1.5.3 or later), with a scrcpy runtime installed in your own profile to copy.')
     verified = true
     // Mark the profile as a test profile. A new one starts as a returning user would,
     // with the first-run tour already seen; the interface tests open it themselves.

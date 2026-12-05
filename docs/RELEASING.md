@@ -53,7 +53,7 @@ runtime copy. Name suites to run only those: `npm run test:e2e -- hardening devi
 
 - The app tested is `release/win-unpacked` by default. Pass `--exe=PATH`, or set
   `PEPPERON_TEST_EXE`, for an installed copy. It must support `PEPPERON_PROFILE_DIR`
-  (newer than 1.5.2). The launcher stops before changing anything if the app opened
+  (1.5.3 or later). The launcher stops before changing anything if the app opened
   your own profile instead.
 - `--port=N` sets the debug port (default 9333).
 - Each suite checks for the launcher's mark and refuses any other profile. Each one also
