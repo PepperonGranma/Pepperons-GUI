@@ -28,3 +28,13 @@ jobs:
         run: npm test
       - name: Audit shipped dependencies
         run: npm audit --omit=dev
+      # Package on every push too, so a change to the build tools or their overrides
+      # shows up here instead of at the next release tag.
+      - name: Installer shortcut integration
+        run: npm run test:installer-shell
+      - name: Package the installer
+        run: npx electron-builder --publish never
+      - name: Check the installer
+        run: npm run test:installer-package
+      - name: Check the packaged app
+        run: node scripts/verify-package.cjs

@@ -48,11 +48,13 @@ intentional change to that drawing. The icon exporter
 uses an isolated `.cache/icon-export` profile, never the user's GUI data. Only
 the ICO is copied to packaged runtime resources; exporter source and PNG stay out.
 
-Pushing a `v<version>` tag also runs `.github/workflows/release.yml`, which repeats
-these steps on a clean Windows runner and attaches the installer and its SHA-256 to a
-**draft** release. Publish the draft only after the suites below pass against it.
-If a release for that tag already exists — the maintainer published the locally built
-and tested installer — the workflow only repeats the build as a check and uploads nothing.
+CI runs the same build, tests, packaging and package checks on every push to `main`
+and on pull requests; it keeps no installer. Pushing a `v<version>` tag also runs
+`.github/workflows/release.yml`, which repeats these steps on a clean Windows runner
+and attaches the installer and its SHA-256 to a **draft** release. Publish the draft
+only after the suites below pass against it. If a release for that tag already exists
+— the maintainer published the locally built and tested installer — the workflow only
+repeats the build as a check and uploads nothing.
 
 ## Smoke and regression tests
 
