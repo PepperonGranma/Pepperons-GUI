@@ -4,6 +4,8 @@ import type { Device, DeviceCapabilities, RuntimeStatus, SessionState, StudioApi
 // Opening the browser preview with ?sample-device shows the interface as it looks
 // with a phone attached, so device-dependent pages can be worked on without hardware.
 const sampleDevice = new URLSearchParams(location.search).has('sample-device')
+// ?sample-update shows the notice for a newer Pepperon GUI release.
+const sampleUpdate = new URLSearchParams(location.search).has('sample-update')
 
 const status: RuntimeStatus = {
   installed: sampleDevice,
@@ -44,6 +46,11 @@ export const demoApi: StudioApi = {
   async getAppSettings() { return { minimizeToTray: false, closeToTray: false } },
   async setAppSetting() { throw new Error('The system tray is available in the Electron desktop app.') },
   async getRuntimeStatus() { return status },
+  async getAppUpdate() {
+    return sampleUpdate
+      ? { currentVersion: '1.5.3', latestVersion: '1.6.0', releaseUrl: 'https://github.com/PepperonGranma/Pepperons-GUI/releases/latest', updateAvailable: true }
+      : { currentVersion: '', latestVersion: '', releaseUrl: 'https://github.com/PepperonGranma/Pepperons-GUI/releases/latest', updateAvailable: false }
+  },
   async chooseRuntime() { return null },
   async installRuntime() { throw new Error('Open the Electron desktop app to install Scrcpy.') },
   async listDevices() { return devices },

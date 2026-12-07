@@ -39,7 +39,9 @@ keeps the `overrides` block in the app's copy of `package.json`, where nothing r
   for macOS universal builds and Squirrel installers, which this project does not make.
 
 Remove each override once electron-builder depends on the patched version itself, and
-check that `npm audit` still reports no vulnerabilities.
+check that `npm audit` still reports no vulnerabilities. electron-builder 27, in alpha
+in December 2026, already depends on tar 8, minimatch 11, `@electron/asar` 4 and
+`@electron/universal` 3; moving to it once it is stable should retire those overrides.
 
 `build/icon.ico` and `build/icon.png` are exports of the project mark,
 `src/assets/pepperon.webp`, scaled to fit and otherwise unchanged. The same file is

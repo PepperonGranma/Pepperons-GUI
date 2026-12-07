@@ -23,7 +23,7 @@ import { QuickStarterGuide } from './QuickStarterGuide'
 import { planDeviceChanges } from './device-changes.mjs'
 import { sessionActive } from './session'
 import { StartupLoader } from './StartupLoader'
-import type { AppSettings, Device, DeviceCapabilities, LiveSettingChange, LogEntry, NavId, RuntimeStatus, SavedProfile, SessionState, StudioConfig, ThemeSettings } from './types'
+import type { AppSettings, AppUpdateStatus, Device, DeviceCapabilities, LiveSettingChange, LogEntry, NavId, RuntimeStatus, SavedProfile, SessionState, StudioConfig, ThemeSettings } from './types'
 
 const NAV_ITEMS: Array<{ id: NavId; label: string; icon: typeof Activity }> = [
   { id: 'studio', label: 'Studio', icon: LayoutDashboard },
@@ -127,6 +127,7 @@ export default function App() {
   const [theme, setTheme] = useState<ThemeSettings>(() => readStored('scrcpy-studio:theme', DEFAULT_THEME))
   const [profiles, setProfiles] = useState<SavedProfile[]>(readProfiles)
   const [runtime, setRuntime] = useState<RuntimeStatus | null>(null)
+  const [appUpdate, setAppUpdate] = useState<AppUpdateStatus | null>(null)
   const [devices, setDevices] = useState<Device[]>([])
   const [session, setSession] = useState<SessionState>({ running: false, status: 'offline' })
   const [capabilities, setCapabilities] = useState<DeviceCapabilities | null>(null)
@@ -215,6 +216,16 @@ export default function App() {
     }
     return next
   }, [addLog])
+
+  // Look for a newer Pepperon GUI release now and every six hours while the app is open.
+  // It never holds up startup; without an answer there is simply no notice.
+  useEffect(() => {
+    let active = true
+    const check = () => { api.getAppUpdate().then((next) => { if (active) setAppUpdate(next) }).catch(() => undefined) }
+    check()
+    const timer = window.setInterval(check, 6 * 60 * 60 * 1000)
+    return () => { active = false; window.clearInterval(timer) }
+  }, [])
 
   const refreshRuntime = useCallback(async () => {
     const next = await api.getRuntimeStatus()
@@ -531,7 +542,7 @@ export default function App() {
         />
         <RuntimeVersionContext.Provider value={runtime?.installedVersion || ''}><div className="canvas"><div className="backdrop" aria-hidden="true"><i /><i /><i /></div><main className="main-content">
           {activeNav === 'studio' && <StudioPage
-            {...pageProps} runtime={runtime} devices={devices} device={selectedDevice} capabilities={deviceCapabilities} capabilitiesLoading={capabilitiesLoading} capabilitiesError={capabilitiesError} session={session} args={args}
+            {...pageProps} runtime={runtime} appUpdate={appUpdate} devices={devices} device={selectedDevice} capabilities={deviceCapabilities} capabilitiesLoading={capabilitiesLoading} capabilitiesError={capabilitiesError} session={session} args={args}
             commandText={commandText} logs={logs} loading={loading} installing={installing} installProgress={installProgress}
             preset={preset} wifiAddress={wifiAddress} onWifiAddress={setWifiAddress} onConnect={connectWifi}
             onInstall={installRuntime} onChoose={chooseRuntime} onToggleSession={toggleSession} onCopy={copyCommand}

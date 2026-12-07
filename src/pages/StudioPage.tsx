@@ -7,17 +7,18 @@ import { isNewerVersion } from '../../electron/command-constraints.mjs'
 import { BrandMark, type PageBaseProps, Spec, StatusTag, CapabilityState, SessionDuration, SectionCard, Field, Select, Switch, EmptyState, ShieldMark } from '../controls'
 import { QUICK_PRESETS } from '../options'
 import { sessionActive } from '../session'
-import type { Device, DeviceCapabilities, LogEntry, NavId, RuntimeStatus, SessionState, StudioConfig } from '../types'
+import type { AppUpdateStatus, Device, DeviceCapabilities, LogEntry, NavId, RuntimeStatus, SessionState, StudioConfig } from '../types'
 
 const DISMISSED_UPDATE_KEY = 'scrcpy-studio:dismissed-runtime-update'
+const DISMISSED_APP_UPDATE_KEY = 'scrcpy-studio:dismissed-app-update'
 
 export function StudioPage(props: PageBaseProps & {
-  runtime: RuntimeStatus | null; devices: Device[]; device?: Device; capabilities: DeviceCapabilities | null; capabilitiesLoading: boolean; capabilitiesError: string; session: SessionState; args: string[]; commandText: string;
+  runtime: RuntimeStatus | null; appUpdate: AppUpdateStatus | null; devices: Device[]; device?: Device; capabilities: DeviceCapabilities | null; capabilitiesLoading: boolean; capabilitiesError: string; session: SessionState; args: string[]; commandText: string;
   logs: LogEntry[]; loading: boolean; installing: boolean; installProgress: { progress: number; message: string }; preset: string;
   wifiAddress: string; onWifiAddress(value: string): void; onConnect(): void; onInstall(): void; onChoose(): void;
   onToggleSession(): void; onCopy(): void; onPreset(name: string): void; onNavigate(id: NavId): void; onSaveProfile(): void; onRefresh(): void; onApplySuggestion(suggestion: SetupSuggestion): void
 }) {
-  const { config, update, runtime, devices, device, capabilities, capabilitiesLoading, capabilitiesError, session, args, commandText, logs, installing, installProgress, preset,
+  const { config, update, runtime, appUpdate, devices, device, capabilities, capabilitiesLoading, capabilitiesError, session, args, commandText, logs, installing, installProgress, preset,
     wifiAddress, onWifiAddress, onConnect, onInstall, onChoose, onToggleSession, onCopy, onPreset, onNavigate, onSaveProfile, onRefresh, onApplySuggestion, addLog } = props
   const [pairCode, setPairCode] = useState('')
   const usableDevice = device?.state === 'device'
@@ -36,6 +37,12 @@ export function StudioPage(props: PageBaseProps & {
     const version = runtime?.latestVersion || ''
     try { localStorage.setItem(DISMISSED_UPDATE_KEY, version) } catch { /* The notice simply returns next launch. */ }
     setDismissedUpdate(version)
+  }
+  const [dismissedAppUpdate, setDismissedAppUpdate] = useState(() => { try { return localStorage.getItem(DISMISSED_APP_UPDATE_KEY) || '' } catch { return '' } })
+  const dismissAppUpdate = () => {
+    const version = appUpdate?.latestVersion || ''
+    try { localStorage.setItem(DISMISSED_APP_UPDATE_KEY, version) } catch { /* The notice simply returns next launch. */ }
+    setDismissedAppUpdate(version)
   }
   const deviceName = hardware?.model || device?.model || 'Your device'
   const headline = !runtime?.installed ? 'Install the scrcpy runtime to get started.'
@@ -64,6 +71,13 @@ export function StudioPage(props: PageBaseProps & {
         <SessionButton session={session} canStart={Boolean(runtime?.installed && usableDevice)} onClick={onToggleSession} />
       </div>
     </header>
+
+    {appUpdate?.updateAvailable && dismissedAppUpdate !== appUpdate.latestVersion && <section className="runtime-setup-bar update app-update">
+      <div className="setup-icon"><Download size={19} /></div>
+      <div><strong>Pepperon GUI {appUpdate.latestVersion} is available</strong><span>You have {appUpdate.currentVersion}. Download the installer from the release page, close Pepperon GUI, then run it. Your settings and profiles stay.</span></div>
+      <button className="primary small" onClick={() => { api.openExternal(appUpdate.releaseUrl).catch(() => undefined) }}>Get the update</button>
+      <button className="icon-button tiny" aria-label="Dismiss Pepperon GUI update notice" title="Not now" onClick={dismissAppUpdate}><X size={14} /></button>
+    </section>}
 
     {runtime?.installed && updateAvailable && dismissedUpdate !== runtime.latestVersion && <section className="runtime-setup-bar update">
       <div className="setup-icon"><Download size={19} /></div>

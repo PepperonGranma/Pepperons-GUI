@@ -11,6 +11,7 @@ contextBridge.exposeInMainWorld('scrcpyStudio', {
   getAppSettings: () => ipcRenderer.invoke('app:settings'),
   setAppSetting: (key, value) => ipcRenderer.invoke('app:set-setting', key, value),
   getRuntimeStatus: () => ipcRenderer.invoke('runtime:status'),
+  getAppUpdate: () => ipcRenderer.invoke('app:update-status'),
   chooseRuntime: () => ipcRenderer.invoke('runtime:choose'),
   installRuntime: () => ipcRenderer.invoke('runtime:install'),
   listDevices: () => ipcRenderer.invoke('device:list'),

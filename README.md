@@ -100,9 +100,10 @@ newer official release exists, the Studio page offers to update the managed runt
 Mirroring, recording, and device commands run locally between this computer, ADB,
 scrcpy, and the selected Android device. Pepperon GUI has no cloud relay, account,
 analytics, telemetry, or remote font dependency. At startup and when runtime status
-is refreshed, the app checks GitHub for the latest official scrcpy release. Runtime
-downloads and external project links are user-initiated. Wireless ADB naturally uses
-your local network.
+is refreshed, the app checks GitHub for the latest official scrcpy release. At startup
+and every six hours, it also checks GitHub for the latest Pepperon GUI release, and the
+Studio page links to a newer one. Runtime downloads, app updates, and external project
+links are user-initiated. Wireless ADB naturally uses your local network.
 
 The Electron renderer is sandboxed with context isolation, navigation is blocked,
 external links are allowlisted, and child processes receive argument arrays with the
@@ -147,8 +148,9 @@ licenses/   License texts for third-party code bundled into the application
 ## Project status
 
 Pepperon GUI 1.5.3 is a Windows-first community project. The current build
-target is Windows x64 NSIS and is intentionally unsigned. There is no automatic GUI
-updater yet, and physical USB unplug/replug remains a manual release check.
+target is Windows x64 NSIS and is intentionally unsigned. The Studio page says when a
+newer release is out and links to it; installing it stays a manual step. Physical USB
+unplug/replug remains a manual release check.
 
 Pepperon GUI is an independent graphical front-end for
 [scrcpy](https://github.com/Genymobile/scrcpy), developed by Genymobile, Romain Vimont,

@@ -23,6 +23,14 @@ export interface RuntimeStatus {
   options: CliOption[]
 }
 
+/** The newest published Pepperon GUI release. latestVersion is '' when GitHub gave no answer. */
+export interface AppUpdateStatus {
+  currentVersion: string
+  latestVersion: string
+  releaseUrl: string
+  updateAvailable: boolean
+}
+
 export interface Device {
   serial: string
   state: string
@@ -261,6 +269,7 @@ export interface StudioApi {
   windowAction(action: 'minimize' | 'toggle-maximize' | 'close'): Promise<void>
   onWindowState(callback: (state: { maximized: boolean }) => void): () => void
   getRuntimeStatus(): Promise<RuntimeStatus>
+  getAppUpdate(): Promise<AppUpdateStatus>
   chooseRuntime(): Promise<RuntimeStatus | null>
   installRuntime(): Promise<RuntimeStatus>
   /** null when adb could not list devices, which is not the same as no devices. */

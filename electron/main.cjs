@@ -40,6 +40,7 @@ const isDev = Boolean(process.env.VITE_DEV_SERVER_URL)
 const { withConstraints } = require('./command-constraints.mjs')
 const { argsEqual, formatCommand, platformIssue, serialFromArgs, validateArgs: validateArgsFor } = require('./scrcpy-args.mjs')
 const { createLineSplitter, isScrcpyError, parseCameras, parseDeviceList, parseDisplayCapabilities, parseEncoders, parseHelp, parseProperties } = require('./device-parsers.mjs')
+const { APP_LATEST_RELEASE_API, noAppRelease, readAppRelease } = require('./app-update.mjs')
 let constraintRuntimeVersion = ''
 let mainWindow
 let mainWindowReady = false
@@ -313,6 +314,23 @@ function download(url, destination, onProgress, redirects = 0) {
     request.on('timeout', () => request.destroy(new Error('The download stalled. Check the connection and try again.')))
     request.on('error', reject)
   })
+}
+
+// The newest published Pepperon GUI release. The window asks every six hours; GitHub
+// allows few unauthenticated requests, so an answer is reused for an hour, for example
+// after the window reloads. That is shorter than six hours, so each scheduled check is fresh.
+const APP_UPDATE_REUSE_MS = 60 * 60 * 1000
+let appUpdateCheck = null
+async function appUpdateStatus() {
+  if (appUpdateCheck && Date.now() - appUpdateCheck.at < APP_UPDATE_REUSE_MS) return appUpdateCheck.status
+  try {
+    const status = readAppRelease(await requestJson(APP_LATEST_RELEASE_API), app.getVersion())
+    appUpdateCheck = { at: Date.now(), status }
+    return status
+  } catch {
+    // Offline or rate limited: no notice now, and the next check asks again.
+    return noAppRelease(app.getVersion())
+  }
 }
 
 async function runtimeStatus() {
@@ -938,6 +956,7 @@ function registerIpc() {
     return { ...appSettings }
   })
   ipcMain.handle('runtime:status', runtimeStatus)
+  ipcMain.handle('app:update-status', appUpdateStatus)
   // null tells the renderer the listing failed, which is not the same as no phones.
   ipcMain.handle('device:list', () => listDevices().catch(() => null))
   ipcMain.handle('device:capabilities', (_event, serial, force = false) => getDeviceCapabilities(serial, Boolean(force)))
