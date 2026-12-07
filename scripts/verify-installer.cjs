@@ -30,6 +30,7 @@ function scan(directory, layer) {
   for (const file of files) {
     const relative = path.relative(directory, file)
     assert(!/winshell\.dll/i.test(relative), `${layer} contains forbidden file: ${relative}`)
+    assert(!/spiderbanner\.dll/i.test(relative), `${layer} contains the removed SpiderBanner plug-in: ${relative}`)
     const data = fs.readFileSync(file)
     assert.notEqual(hash(data), forbiddenHash, `${layer} contains the removed DLL under another name: ${relative}`)
     assert(!data.includes(Buffer.from('WinShell.dll')) && !data.includes(Buffer.from('WinShell.dll', 'utf16le')), `${layer} references the removed DLL: ${relative}`)
@@ -48,7 +49,7 @@ async function main() {
     extract('Nsis', installer, outer)
     const outerFiles = scan(outer, 'outer installer')
     const plugins = outerFiles.filter(file => /\.dll$/i.test(file)).map(file => path.basename(file)).sort()
-    assert.deepEqual(plugins, ['SpiderBanner.dll', 'System.dll', 'nsExec.dll', 'nsis7z.dll'], 'Unexpected installer plug-in set')
+    assert.deepEqual(plugins, ['System.dll', 'nsExec.dll', 'nsis7z.dll'], 'Unexpected installer plug-in set')
     const appArchive = outerFiles.find(file => /app-64\.7z$/i.test(file))
     const uninstaller = outerFiles.find(file => /Uninstall Pepperon GUI\.exe$/i.test(file))
     assert(appArchive && uninstaller, 'Installer payload or uninstaller is missing')
@@ -69,7 +70,6 @@ async function main() {
 
     for (const [name, expected] of Object.entries({
       'nsis7z.dll': 'b393f05e8ff919ef071181050e1873c9a776e1a0ae8329aefff7007d0cadf592',
-      'SpiderBanner.dll': '996a259e53ca18b89ec36d038c40148957c978c0fd600a268497d4c92f882a93',
     })) {
       const file = outerFiles.find(item => path.basename(item).toLowerCase() === name.toLowerCase())
       assert.equal(hash(fs.readFileSync(file)), expected, `${name} differs from its reviewed upstream binary`)

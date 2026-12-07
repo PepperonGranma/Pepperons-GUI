@@ -35,7 +35,6 @@ time; the full upstream notice is in `licenses/electron-builder-MIT.txt`.
 | --- | ---: | --- | --- |
 | NSIS core, System plug-in, nsExec plug-in, and standard headers | 3.0.4.1 toolset | zlib/libpng and applicable bundled terms | `licenses/NSIS-COPYING.txt` |
 | Nsis7z | 19.00 | LGPL-2.1-or-later as stated by its authors; embedded LZMA SDK is public domain | `licenses/nsis7z-ReadMe.txt`, `licenses/LGPL-2.1.txt`, `licenses/LZMA-SDK-public-domain.txt`, and corresponding source in `licenses/sources/nsis7z-19.00-source.zip` |
-| SpiderBanner | 2016-06-24 build | Author's installer-use permission and NSIS API terms | `licenses/SpiderBanner-ReadMe.txt` and `licenses/NSIS-COPYING.txt` |
 
 The Nsis7z source archive contains the matching 19.00 plug-in sources combined
 with the LZMA SDK 19.00 C/C++ sources that its build instructions require. Build
@@ -47,7 +46,8 @@ No separate shortcut helper library is redistributed. Shortcut AppUserModelID,
 unpin, and Jump List cleanup use the standard NSIS System plug-in and documented
 Windows COM interfaces. The per-user offline build also disables electron-builder's
 unused elevation helper and replaces its utility plug-in calls with standard NSIS
-functions.
+functions. It leaves out electron-builder's SpiderBanner progress plug-in, which has
+no open-source license, and shows the standard NSIS progress page instead.
 
 ## Optional scrcpy runtime
 

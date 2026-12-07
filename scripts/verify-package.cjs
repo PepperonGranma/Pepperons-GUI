@@ -34,7 +34,6 @@ const requiredLegalFiles = [
   ['licenses/LGPL-2.1.txt', 'resources/licenses/LGPL-2.1.txt'],
   ['licenses/nsis7z-ReadMe.txt', 'resources/licenses/nsis7z-ReadMe.txt'],
   ['licenses/LZMA-SDK-public-domain.txt', 'resources/licenses/LZMA-SDK-public-domain.txt'],
-  ['licenses/SpiderBanner-ReadMe.txt', 'resources/licenses/SpiderBanner-ReadMe.txt'],
   ['licenses/sources/nsis7z-19.00-source.zip', 'resources/licenses/sources/nsis7z-19.00-source.zip'],
 ]
 for (const [source, packaged] of requiredLegalFiles) {

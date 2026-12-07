@@ -14,11 +14,36 @@ exports.default = async function prepareInstaller(context) {
   const output = path.join(root, '.cache', 'nsis-templates')
   const resources = path.join(root, '.cache', 'nsis-resources')
   const upstream = path.join(path.dirname(require.resolve('app-builder-lib/package.json')), 'templates', 'nsis')
-  // Only these plug-ins are needed by the Windows x64 one-click installer.
+  // Only this plug-in is needed by the Windows x64 one-click installer, beyond the
+  // System and nsExec plug-ins that ship with NSIS itself. SpiderBanner, the
+  // upstream progress banner, is left out because it has no open-source license;
+  // the installer shows the standard NSIS progress page instead.
   const plugins = {
     'nsis7z.dll': 'b393f05e8ff919ef071181050e1873c9a776e1a0ae8329aefff7007d0cadf592',
-    'SpiderBanner.dll': '996a259e53ca18b89ec36d038c40148957c978c0fd600a268497d4c92f882a93',
   }
+  const spiderBannerBlock = [
+    '  !ifdef HEADER_ICO',
+    '    File /oname=$PLUGINSDIR\\installerHeaderico.ico "${HEADER_ICO}"',
+    '  !endif',
+    '  ${IfNot} ${Silent}',
+    '    !ifdef HEADER_ICO',
+    '      SpiderBanner::Show /MODERN /ICON "$PLUGINSDIR\\installerHeaderico.ico"',
+    '    !else',
+    '      SpiderBanner::Show /MODERN',
+    '    !endif',
+    '',
+    '    FindWindow $0 "#32770" "" $hwndparent',
+    '    FindWindow $0 "#32770" "" $hwndparent $0',
+    '    GetDlgItem $0 $0 1000',
+    '    SendMessage $0 ${WM_SETTEXT} 0 "STR:$(installing)"',
+    '',
+    '    StrCpy $1 $hwndparent',
+  ].join('\n')
+  const standardProgress = [
+    '  ${IfNot} ${Silent}',
+    '    # The standard NSIS progress page replaces the SpiderBanner plug-in.',
+    '    StrCpy $1 $hwndparent',
+  ].join('\n')
   // Cache the original lookup before setting our override, including when the
   // builder invokes this hook more than once in the same process.
   originalPlugins ??= getNsisPluginsPath('0.0.0')
@@ -39,6 +64,7 @@ exports.default = async function prepareInstaller(context) {
   }
   let replaced = 0
   let finalCleanupAdded = 0
+  let bannerRemoved = 0
   for (const directory of [upstream, path.join(upstream, 'include')]) {
     for (const file of await fs.readdir(directory)) {
       if (!/\.(nsi|nsh)$/.test(file)) continue
@@ -53,6 +79,12 @@ exports.default = async function prepareInstaller(context) {
         .replaceAll('${StdUtils.GetParentPath} $R5 `${TO}`', '${GetParent} `${TO}` $R5')
         .replaceAll('${StdUtils.GetAllParameters} $R8 "0"', 'StrCpy $R8 $CMDLINE')
         .replaceAll('${StdUtils.GetAllParameters} $R0 0', '${GetParameters} $R0')
+      if (file === 'installSection.nsh') {
+        // The pinned template uses LF line endings; keep the match exact.
+        assert(source.includes(spiderBannerBlock), 'Pinned SpiderBanner call changed; review before packaging')
+        source = source.replace(spiderBannerBlock, standardProgress)
+        bannerRemoved++
+      }
       if (file === 'uninstaller.nsh') {
         const registryCleanup = '  DeleteRegKey SHELL_CONTEXT "${INSTALL_REGISTRY_KEY}"'
         assert(source.includes(registryCleanup), 'Pinned uninstaller cleanup changed; review before packaging')
@@ -72,7 +104,9 @@ exports.default = async function prepareInstaller(context) {
   }
   assert.equal(replaced, 10, 'Pinned shortcut call sites changed; review before packaging')
   assert.equal(finalCleanupAdded, 1, 'Final uninstall cleanup was not applied exactly once')
+  assert.equal(bannerRemoved, 1, 'SpiderBanner call was not removed exactly once')
   const generated = (await Promise.all((await fs.readdir(output)).map(file => fs.readFile(path.join(output, file), 'utf8')))).join('\n')
+  assert(!/SpiderBanner::/i.test(generated), 'Installer templates still call SpiderBanner')
   assert.equal((generated.match(/StdUtils::/g) || []).length, 58, 'Pinned StdUtils definitions changed; review the offline target')
   assert.equal((generated.match(/\$\{StdUtils\./g) || []).length, 2, 'Unexpected StdUtils call in offline installer templates')
   process.env.ELECTRON_BUILDER_NSIS_RESOURCES_DIR = resources

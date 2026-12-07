@@ -111,8 +111,10 @@ legal-notice set. It verifies the project `LICENSE`, `THIRD_PARTY_NOTICES.md`, r
 bundled-library licenses, and Electron/Chromium runtime notices in `win-unpacked`.
 Additional EXE path arguments verify the installed app and uninstaller with the same checks.
 
-The packaging hook copies only the pinned, hash-checked Nsis7z and SpiderBanner
-plug-ins into a project-local generated resource directory. It adapts the pinned
+The packaging hook copies only the pinned, hash-checked Nsis7z plug-in into a
+project-local generated resource directory. It leaves out electron-builder's
+SpiderBanner progress dialog, which has no open-source license, so the installer
+shows the standard NSIS progress page. It adapts the pinned
 electron-builder templates so shortcut AppUserModelID, unpin, and Jump List cleanup
 use NSIS System calls to documented Windows COM interfaces. It also replaces the
 offline installer's utility calls with standard NSIS FileFunc/ExecShell operations
@@ -145,6 +147,28 @@ For a trusted release, obtain a legitimate Windows code-signing identity first:
   fails the build. Verify Authenticode signatures and timestamps on both application
   and installer, then retest install/upgrade/uninstall. Do not create a self-signed
   production certificate. Signing does not guarantee immediate SmartScreen reputation.
+
+### SignPath Foundation
+
+The project is applying to [SignPath Foundation](https://signpath.org) for free code
+signing. Its [terms](https://signpath.org/terms) ask for the following, before and
+after approval:
+
+- Keep the README's **Code signing policy** section and `PRIVACY.md` accurate. Update
+  `PRIVACY.md` before adding any network request.
+- Every release page links to the code signing policy: end each
+  `docs/RELEASE-NOTES-<version>.md` with
+  `[Code signing policy](https://github.com/PepperonGranma/Pepperons-GUI#code-signing-policy)`.
+- Everyone with write access or a SignPath account uses two-factor sign-in on both.
+- Sign only what this repository's source builds, and add no closed-source component to
+  the installer.
+
+After approval, signing moves into `release.yml`: GitHub Actions builds the app,
+SignPath signs the app executable, electron-builder packs the installer from that
+signed app, and SignPath signs the installer. Each signing request waits for the
+approver. The draft release then carries the CI-built installer, which replaces the
+locally built one as the published file; the device and lifecycle suites run against
+the downloaded draft. Then change the README's **Status** line.
 
 Configuration above is for the pinned builder **26.x** schema, not the redesigned
 27.x prerelease schema. References: [builder 26 Windows options](https://github.com/electron-userland/electron-builder/blob/electron-builder%4026.18.0/packages/app-builder-lib/src/options/winOptions.ts),

@@ -52,6 +52,8 @@ Download the Windows x64 installer from the project's
 run it, then connect a device with USB
 debugging enabled. Builds are currently unsigned, so Windows may show a publisher or
 SmartScreen warning; verify that the file came from this repository before running it.
+The project is applying to SignPath Foundation for free code signing; see the
+[code signing policy](#code-signing-policy).
 
 Pepperon GUI can use `scrcpy.exe` from `SCRCPY_PATH`, `PATH`, the application
 directory, or a path you choose. On Windows, **Install scrcpy** downloads the latest
@@ -103,11 +105,37 @@ analytics, telemetry, or remote font dependency. At startup and when runtime sta
 is refreshed, the app checks GitHub for the latest official scrcpy release. At startup
 and every six hours, it also checks GitHub for the latest Pepperon GUI release, and the
 Studio page links to a newer one. Runtime downloads, app updates, and external project
-links are user-initiated. Wireless ADB naturally uses your local network.
+links are user-initiated. Wireless ADB naturally uses your local network. The
+[privacy policy](PRIVACY.md) lists exactly what is sent and what stays on your computer.
 
 The Electron renderer is sandboxed with context isolation, navigation is blocked,
 external links are allowlisted, and child processes receive argument arrays with the
 shell disabled. See [SECURITY.md](SECURITY.md) for responsible reporting.
+
+## Code signing policy
+
+Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by
+[SignPath Foundation](https://signpath.org)
+
+**Status:** the project is applying to SignPath Foundation. Until the first signed
+release, installers are unsigned (1.5.4 and earlier); check them against the
+`SHA256SUMS.txt` file on their release page.
+
+- **What is signed:** only files that GitHub Actions builds from this repository's
+  source: the Pepperon GUI app executable (Electron's launcher with this project's name,
+  icon, and version), its uninstaller, and the installer. Third-party files inside the
+  installer, such as the Electron runtime libraries and NSIS plug-ins, are not signed
+  by this project.
+- **Committers and reviewers:** [PepperonGranma](https://github.com/PepperonGranma).
+  Pull requests from anyone else are reviewed before they are merged.
+- **Approvers:** [PepperonGranma](https://github.com/PepperonGranma) approves every
+  signing request by hand.
+- **Privacy:** see the [privacy policy](PRIVACY.md). Pepperon GUI collects no personal
+  data; its only automatic network requests are the scrcpy and Pepperon GUI release
+  checks to GitHub's API described there.
+
+To check a signed installer, right-click it, choose **Properties → Digital Signatures**,
+and confirm that the signer is SignPath Foundation.
 
 ## Development and validation
 
