@@ -22,6 +22,25 @@ The release target is Windows x64 NSIS. Keep the old release outside the output
 directory, or remove only the validated generated `release` directory, before
 creating final artifacts. Never clear the user's AppData to test an upgrade.
 
+### Dependency overrides
+
+`overrides` in `package.json` force patched releases of build-tool dependencies that
+electron-builder 26.18 still pins to vulnerable versions, so `npm audit` reports none.
+They change only the build tools. The packaged app's code is unchanged; electron-builder
+keeps the `overrides` block in the app's copy of `package.json`, where nothing reads it.
+
+- `tar` 8: electron-builder creates and extracts archives with it, and the calls it
+  makes work the same. node-gyp also uses tar, in a way tar 8 no longer supports, but
+  node-gyp runs only to rebuild native modules and the app has none. Before adding a
+  native module, drop this override or update electron-builder.
+- `minimatch` 11 for electron-builder's own file matching. It matches the same files as
+  version 10 for this project's patterns.
+- `@electron/universal` 3, `@electron/asar` 4, and `glob` 15 under `rimraf` 2: used only
+  for macOS universal builds and Squirrel installers, which this project does not make.
+
+Remove each override once electron-builder depends on the patched version itself, and
+check that `npm audit` still reports no vulnerabilities.
+
 `build/icon.ico` and `build/icon.png` are exports of the project mark,
 `src/assets/pepperon.webp`, scaled to fit and otherwise unchanged. The same file is
 the in-app mascot. Regenerate the icons with `npm run build:icons` after an
