@@ -147,7 +147,7 @@ licenses/   License texts for third-party code bundled into the application
 
 ## Project status
 
-Pepperon GUI 1.5.3 is a Windows-first community project. The current build
+Pepperon GUI 1.5.4 is a Windows-first community project. The current build
 target is Windows x64 NSIS and is intentionally unsigned. The Studio page says when a
 newer release is out and links to it; installing it stays a manual step. Physical USB
 unplug/replug remains a manual release check.
