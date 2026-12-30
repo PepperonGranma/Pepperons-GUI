@@ -21,7 +21,7 @@ export function VideoPage({ config, update, capabilities, hwdecAvailable }: Page
     <div className="settings-grid">
       <SectionCard title="Capture source" kicker="SOURCE" icon={<Camera size={18} />}>
         <Switch label="Forward video" description="Turn this off for an audio-only session." checked={config.videoEnabled} onChange={(value) => update('videoEnabled', value)} />
-        <Segmented disabled={!config.videoEnabled} value={config.videoSource} onChange={(value) => update('videoSource', value as StudioConfig['videoSource'])} options={[['display', 'Display'], ['camera', 'Camera']]} />
+        <Segmented label="Capture source" disabled={!config.videoEnabled} value={config.videoSource} onChange={(value) => update('videoSource', value as StudioConfig['videoSource'])} options={[['display', 'Display'], ['camera', 'Camera']]} />
         {config.videoEnabled && config.videoSource === 'camera' && <div className="field-grid">
           <Select label="Camera ID" value={config.cameraId} disabled={Boolean(config.cameraFacing)} onChange={(value) => { update('cameraId', value); if (value) update('cameraFacing', '') }} options={cameraOptions} />
           <Select label="Facing" value={config.cameraFacing} disabled={Boolean(config.cameraId)} onChange={(value) => { update('cameraFacing', value as StudioConfig['cameraFacing']); if (value) update('cameraId', '') }} options={[['', 'Auto'], ['front', 'Front'], ['back', 'Back'], ['external', 'External']]} />

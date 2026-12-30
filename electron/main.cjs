@@ -1,4 +1,4 @@
-const { app, BrowserWindow, dialog, ipcMain, Menu, shell, Tray } = require('electron')
+const { app, BrowserWindow, dialog, ipcMain, Menu, screen, shell, Tray } = require('electron')
 const { spawn } = require('node:child_process')
 const { createHash } = require('node:crypto')
 const fs = require('node:fs')
@@ -37,6 +37,11 @@ if (!app.requestSingleInstanceLock()) {
 }
 
 const isDev = Boolean(process.env.VITE_DEV_SERVER_URL)
+// Every window of the app: no Node.js in the page, no spelling service, a sandboxed preload.
+const LOCKED_DOWN = { contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false }
+const loadPage = (window, file) => isDev
+  ? window.loadURL(new URL(file, process.env.VITE_DEV_SERVER_URL).href)
+  : window.loadFile(path.join(__dirname, '..', 'dist', file))
 const { withConstraints } = require('./command-constraints.mjs')
 const { argsEqual, formatCommand, platformIssue, serialFromArgs, validateArgs: validateArgsFor } = require('./scrcpy-args.mjs')
 const { createLineSplitter, isScrcpyError, parseCameras, parseDeviceList, parseDisplayCapabilities, parseEncoders, parseHelp, parseProperties } = require('./device-parsers.mjs')
@@ -73,6 +78,7 @@ const DEVICE_POLL_MS = 5000
 let devicePollTimer = null
 
 let tray = null
+let trayMenu = null
 // Opt-in desktop behavior, persisted in preferences.json.
 const appSettings = { minimizeToTray: false, closeToTray: false }
 let trayHintShown = false
@@ -95,14 +101,67 @@ function trayToolTip() {
 
 function refreshTray() {
   if (!tray) return
-  const stoppable = Boolean(activeSession || sessionIntent)
   tray.setToolTip(trayToolTip())
+  if (OWN_TRAY_MENU) {
+    if (trayMenu && !trayMenu.isDestroyed()) trayMenu.webContents.send('tray-menu:state-changed', trayMenuState())
+    return
+  }
   tray.setContextMenu(Menu.buildFromTemplate([
-    { label: `Show ${APP_NAME}`, click: focusMainWindow },
-    { label: 'Stop Mirroring', enabled: stoppable, click: () => { stopSession().catch(() => {}) } },
+    { label: `Show ${APP_NAME}`, click: trayActions.show },
+    { label: 'Stop Mirroring', enabled: trayMenuState().canStop, click: trayActions.stop },
     { type: 'separator' },
-    { label: 'Quit', click: () => app.quit() },
+    { label: 'Quit', click: trayActions.quit },
   ]))
+}
+
+const trayActions = {
+  show: focusMainWindow,
+  stop: () => { stopSession().catch(() => {}) },
+  quit: () => app.quit(),
+}
+const trayMenuState = () => ({ canStop: Boolean(activeSession || sessionIntent) })
+// Linux and macOS report no right-click on the icon, so the system's menu stays there.
+const OWN_TRAY_MENU = process.platform === 'win32'
+const TRAY_MENU_SIZE = { width: 216, height: 137 }
+
+function closeTrayMenu() {
+  const window = trayMenu
+  trayMenu = null
+  if (window && !window.isDestroyed()) window.destroy()
+}
+
+// The tray menu is a small window of the app's own page, so it follows the theme. It is
+// as locked down as the main window and its preload offers nothing but the three actions.
+function openTrayMenu(anchor) {
+  closeTrayMenu()
+  if (shutdownPromise) return
+  const area = screen.getDisplayMatching(anchor).workArea
+  const { width, height } = TRAY_MENU_SIZE
+  const above = anchor.y - height - 6
+  const x = Math.round(Math.max(area.x + 6, Math.min(anchor.x + (anchor.width - width) / 2, area.x + area.width - width - 6)))
+  const y = Math.round(Math.max(area.y + 6, Math.min(above >= area.y ? above : anchor.y + anchor.height + 6, area.y + area.height - height - 6)))
+  const window = new BrowserWindow({
+    title: `${APP_NAME} menu`,
+    x, y, width, height,
+    frame: false,
+    resizable: false,
+    movable: false,
+    minimizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    skipTaskbar: true,
+    alwaysOnTop: true,
+    show: false,
+    backgroundColor: '#18181b',
+    webPreferences: { ...LOCKED_DOWN, preload: path.join(__dirname, 'tray-preload.cjs') },
+  })
+  trayMenu = window
+  window.once('ready-to-show', () => { if (!window.isDestroyed()) { window.show(); window.focus() } })
+  window.on('blur', () => { if (trayMenu === window) closeTrayMenu() })
+  window.on('closed', () => { if (trayMenu === window) trayMenu = null })
+  window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  window.webContents.on('will-navigate', (event) => event.preventDefault())
+  loadPage(window, 'tray.html').catch(() => { if (trayMenu === window) closeTrayMenu() })
 }
 
 // The tray icon exists only while a tray option is enabled, so the default
@@ -110,6 +169,7 @@ function refreshTray() {
 function applyTraySetting() {
   if (!appSettings.minimizeToTray && !appSettings.closeToTray) {
     if (!tray) return
+    closeTrayMenu()
     tray.destroy()
     tray = null
     // Never strand a hidden window without a tray icon to bring it back.
@@ -119,6 +179,7 @@ function applyTraySetting() {
   if (tray) return
   tray = new Tray(appIconPath())
   tray.on('click', focusMainWindow)
+  if (OWN_TRAY_MENU) tray.on('right-click', (_event, bounds) => openTrayMenu(bounds))
   refreshTray()
 }
 
@@ -379,6 +440,15 @@ const validateArgs = (args) => validateArgsFor(args, constraintRuntimeVersion)
 function emitLog(level, text) {
   if (text && String(text).trim()) safeSend('scrcpy:log', { level, text: String(text).trim() })
 }
+
+// Electron answers an unexpected error with a system message box. Show it in the app
+// instead; before the window is up, the box is the only place left.
+process.on('uncaughtException', (error) => {
+  console.error(error)
+  const text = `Unexpected error: ${error?.message || error}`
+  if (mainWindowReady && mainWindow && !mainWindow.isDestroyed()) safeSend('scrcpy:log', { level: 'error', text, alert: true })
+  else dialog.showErrorBox(APP_NAME, error?.stack || text)
+})
 
 function updateSession(patch) {
   const status = patch.status || sessionState.status
@@ -946,6 +1016,16 @@ function registerIpc() {
     else if (action === 'close') window.close()
     else throw new Error('Invalid window action.')
   })
+  const fromTrayMenu = (event) => {
+    if (!trayMenu || trayMenu.isDestroyed() || event.sender !== trayMenu.webContents) throw new Error('Invalid window sender.')
+  }
+  ipcMain.handle('tray-menu:state', (event) => { fromTrayMenu(event); return trayMenuState() })
+  ipcMain.handle('tray-menu:choose', (event, action) => {
+    fromTrayMenu(event)
+    if (action !== 'close' && !Object.hasOwn(trayActions, action)) throw new Error('Invalid tray action.')
+    // Answer first: the window asking is about to go.
+    setImmediate(() => { closeTrayMenu(); if (action !== 'close') trayActions[action]() })
+  })
   ipcMain.handle('app:settings', () => ({ ...appSettings }))
   ipcMain.handle('app:set-setting', async (event, key, value) => {
     senderWindow(event)
@@ -1208,18 +1288,14 @@ function createWindow() {
     backgroundColor: '#0e0e10',
     frame: false,
     show: false,
-    webPreferences: {
-      preload: path.join(__dirname, 'preload.cjs'),
-      contextIsolation: true,
-      nodeIntegration: false,
-      sandbox: true,
-    },
+    webPreferences: { ...LOCKED_DOWN, preload: path.join(__dirname, 'preload.cjs') },
   })
   mainWindow.once('ready-to-show', () => {
     mainWindowReady = true
     focusMainWindow()
   })
   mainWindow.on('closed', () => {
+    closeTrayMenu()
     mainWindow = null
     mainWindowReady = false
   })
@@ -1255,8 +1331,7 @@ function createWindow() {
   mainWindow.webContents.on('will-navigate', (event, url) => {
     if (url !== mainWindow.webContents.getURL()) event.preventDefault()
   })
-  if (isDev) mainWindow.loadURL(process.env.VITE_DEV_SERVER_URL)
-  else mainWindow.loadFile(path.join(__dirname, '..', 'dist', 'index.html'))
+  loadPage(mainWindow, 'index.html').catch((error) => console.error('Could not load the interface', error))
 }
 
 app.whenReady().then(() => {

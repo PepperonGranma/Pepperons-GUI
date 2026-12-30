@@ -117,14 +117,15 @@ async function main() {
     assert.equal(await evaluate(`document.querySelector('.sidebar-guide button').getAttribute('aria-current')`), 'page')
     assert(await evaluate(`Boolean(document.querySelector('.sidebar-guide .lucide-github'))`), 'Requested guide icon is missing')
     assert.equal(await evaluate(`document.querySelectorAll('.guide-steps > li').length`), 6)
-    assert.equal(await evaluate(`document.querySelectorAll('.guide-help details').length`), 3)
+    assert.equal(await evaluate(`document.querySelectorAll('.guide-help .disclosure').length`), 3)
     assert(await evaluate(`Boolean(document.querySelector('[data-start-feature-tour]'))`), 'Feature-tour replay control is missing')
     assert(await evaluate(`document.querySelector('.starter-guide').innerText.includes('Stop Mirroring')`))
     assert(await evaluate(`document.documentElement.scrollWidth<=innerWidth && [...document.querySelectorAll('.guide-step,.guide-shortcuts button')].every(e=>e.scrollWidth<=e.clientWidth)`), `Guide overflows at ${width}px`)
     if (width <= 920) assert(!(await evaluate(`document.querySelector('.sidebar').classList.contains('is-open')`)), 'Guide must close mobile navigation')
-    await click('.guide-help summary')
-    assert(await evaluate(`document.querySelector('.guide-help details').open`), 'Troubleshooting accordion did not open')
-    await click('.guide-help summary')
+    await click('.disclosure-trigger')
+    assert(await evaluate(`document.querySelector('.disclosure-trigger').getAttribute('aria-expanded')==='true' && !document.querySelector('.disclosure-body').hidden`), 'Troubleshooting answer did not open')
+    await click('.disclosure-trigger')
+    assert(await evaluate(`document.querySelector('.disclosure-body').hidden`), 'Troubleshooting answer did not close')
     if (exerciseLinks) {
       const destinations = { studio:"Pepperon GUI", video:'Video studio', audio:'Audio room', recording:'Recording booth', profiles:'Profiles', appearance:'Appearance', control:'Control deck', display:'Display & window', options:'Every command' }
       assert.equal(await evaluate(`new Set([...document.querySelectorAll('[data-guide-destination]')].map(e=>e.dataset.guideDestination)).size`), Object.keys(destinations).length)
@@ -212,14 +213,18 @@ async function main() {
     const snapshots = []
     for (const color of ['#ff5f9e', '#ffd166']) {
       await nav('Appearance')
+      await evaluate(`[...document.querySelectorAll('.color-field')].find(e => e.querySelector('strong').textContent === 'Highlight').click()`)
+      await wait(`Boolean(document.activeElement?.closest('.color-panel'))`, 'colour picker focus')
       await evaluate(`(() => {
-        const input = [...document.querySelectorAll('.color-field')].find(e => e.querySelector('strong').textContent === 'Highlight').querySelector('input');
+        const input = document.querySelector('.color-hex input');
         Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,${JSON.stringify(color)});
         input.dispatchEvent(new Event('input',{bubbles:true}));
         input.dispatchEvent(new Event('change',{bubbles:true}));
       })()`)
       await wait(`getComputedStyle(document.querySelector('.app')).getPropertyValue('--pink').trim() === ${JSON.stringify(color)}`, 'Highlight color update')
-      const styles = await evaluate(`({preview:getComputedStyle(document.querySelector('.preview-controls i')).backgroundColor,range:getComputedStyle(document.querySelector('.range-field input')).accentColor})`)
+      await key('Escape', 'Escape', 27)
+      await wait(`!document.querySelector('.color-panel') && document.activeElement?.classList.contains('color-field')`, 'colour picker closes')
+      const styles = await evaluate(`({preview:getComputedStyle(document.querySelector('.preview-controls i')).backgroundColor,range:getComputedStyle(document.querySelector('.slider')).color})`)
       await nav('Studio')
       await click('.preset-compact button:first-child')
       Object.assign(styles, await evaluate(`({label:getComputedStyle(document.querySelector('.card-header .kicker')).color,preset:getComputedStyle(document.querySelector('.preset-compact .active')).backgroundColor,primary:getComputedStyle(document.querySelector('.connection-go-live')).backgroundColor})`))
@@ -285,7 +290,7 @@ async function main() {
     assert(await evaluate(`!document.querySelector('.titlebar, .sidebar-footer, .runtime-pill, .top-actions')`), 'Obsolete chrome remains')
     assert.equal(await evaluate(`document.querySelector('.global-search kbd').textContent`), 'CTRL + K')
     assert.equal(await evaluate(`document.querySelectorAll('.window-controls button').length`), 3)
-    assert.equal(await evaluate(`document.querySelectorAll('select').length`), 0, 'Native dropdown remains')
+    assert.equal(await evaluate(`document.querySelectorAll('select, details, dialog, [title], input[type=color]').length`), 0, 'A browser-drawn control remains')
     await key('k', 'KeyK', 75, 2)
     await wait(`document.activeElement?.getAttribute('aria-label') === 'Search commands'`, 'CTRL + K focus')
     await send('Input.insertText', { text: '--max-fps' })

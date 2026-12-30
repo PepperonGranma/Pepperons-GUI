@@ -2,7 +2,8 @@ import { useContext } from 'react'
 import { Play, Plus, X } from 'lucide-react'
 import { allowedDescription } from '../electron/command-constraints.mjs'
 import { validateOptionValue } from '../electron/scrcpy-args.mjs'
-import { RuntimeVersionContext, useDraft } from './controls'
+import { RuntimeVersionContext, Switch, useDraft } from './controls'
+import { TextInput } from './TextInput'
 import type { CliOption } from './types'
 
 export function ConstraintDetails({ option }: { option: CliOption }) {
@@ -39,18 +40,18 @@ export function CommandCard({ option, current, onChange, oneShot, canRun, onRun 
     <div className="option-copy">
       <span className="option-category">{option.category} · {unavailable ? 'UNAVAILABLE IN RUNTIME' : option.source === 'runtime' ? 'RUNTIME' : 'FALLBACK'}</span>
       <code>{option.name}</code>
-      <p title={option.description}>{option.description || `Pass ${option.name} to Scrcpy.`}</p>
+      <p data-tip={option.description} data-tip-clipped>{option.description || `Pass ${option.name} to Scrcpy.`}</p>
       {option.valueHint && <small>Value: {option.valueHint}</small>}
       <ConstraintDetails option={option} />
     </div>
     <div className="command-input-group">
       <div className="option-editor">
         {oneShot ? <button className="run-action" disabled={!canRun || unavailable} onClick={onRun}><Play size={14} />Run</button>
-          : option.kind === 'boolean' ? <label className={`switch-row ${unavailable ? 'disabled' : ''}`}><span className="switch-copy" /><input type="checkbox" aria-label={option.name} checked={current === true} disabled={unavailable} onChange={event => onChange(event.target.checked)} /><i><b /></i></label>
-          : <><input aria-label={option.name} aria-invalid={error ? true : undefined} aria-describedby={[option.constraints ? `constraint-${option.name}` : '', error ? `error-${option.name}` : ''].filter(Boolean).join(' ') || undefined} disabled={unavailable} value={value} onChange={event => changeValue(event.target.value)}
+          : option.kind === 'boolean' ? <Switch name={option.name} checked={current === true} disabled={unavailable} onChange={onChange} />
+          : <><TextInput aria-label={option.name} aria-invalid={error ? true : undefined} aria-describedby={[option.constraints ? `constraint-${option.name}` : '', error ? `error-${option.name}` : ''].filter(Boolean).join(' ') || undefined} disabled={unavailable} value={value} onChange={event => changeValue(event.target.value)}
               onBlur={event => commit(event.currentTarget.value)} onKeyDown={event => { if (event.key === 'Enter') commit(event.currentTarget.value) }}
-              placeholder={option.valueHint || 'value'} spellCheck={false} />
-            <button disabled={unavailable} className={clearable ? 'active' : ''} aria-label={clearable ? `Clear ${option.name}` : option.optionalValue ? `Enable ${option.name} without a value` : `Focus ${option.name}`} title={clearable ? 'Clear value' : option.optionalValue ? 'Enable without a value' : 'Enter a value'} onClick={event => {
+              placeholder={option.valueHint || 'value'} />
+            <button disabled={unavailable} className={clearable ? 'active' : ''} aria-label={clearable ? `Clear ${option.name}` : option.optionalValue ? `Enable ${option.name} without a value` : `Focus ${option.name}`} data-tip={clearable ? 'Clear value' : option.optionalValue ? 'Enable without a value' : 'Enter a value'} onClick={event => {
               if (clearable) { discard(); onChange('') }
               else if (option.optionalValue) onChange(true)
               else (event.currentTarget.previousElementSibling as HTMLInputElement | null)?.focus()

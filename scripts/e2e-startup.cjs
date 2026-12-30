@@ -9,7 +9,8 @@ const { setTimeout: delay } = require('node:timers/promises')
 const root = path.resolve(__dirname, '..')
 
 async function checkMainLifecycle(acquired) {
-  const windows = [], handlers = [], trays = []
+  const windows = [], handlers = [], trays = [], sent = [], boxes = []
+  const processEvents = new EventEmitter()
   const stdout = new EventEmitter(), stderr = new EventEmitter()
   const app = new EventEmitter()
   Object.assign(app, {
@@ -25,7 +26,7 @@ async function checkMainLifecycle(acquired) {
       super(); this.options = options; this.shows = 0; this.focuses = 0; this.restores = 0; this.loads = 0
       this.webContents = new EventEmitter()
       this.webContents.setWindowOpenHandler = () => {}
-      this.webContents.send = () => {}
+      this.webContents.send = (...message) => sent.push(message)
       windows.push(this)
     }
     isDestroyed() { return false }
@@ -34,8 +35,8 @@ async function checkMainLifecycle(acquired) {
     restore() { this.minimized = false; this.restores++ }
     show() { this.shows++ }
     focus() { this.focuses++ }
-    loadFile() { this.loads++ }
-    loadURL() { this.loads++ }
+    loadFile() { this.loads++; return Promise.resolve() }
+    loadURL() { this.loads++; return Promise.resolve() }
     static getAllWindows() { return windows }
   }
   class FakeTray extends EventEmitter {
@@ -46,12 +47,12 @@ async function checkMainLifecycle(acquired) {
     destroy() { this.destroyed = true }
   }
   const mockRequire = name => {
-    if (name === 'electron') return { app, BrowserWindow: FakeWindow, dialog: {}, shell: {}, Menu: { buildFromTemplate: template => template }, Tray: FakeTray, ipcMain: { handle: name => handlers.push(name) } }
+    if (name === 'electron') return { app, BrowserWindow: FakeWindow, dialog: { showErrorBox: (...box) => boxes.push(box) }, shell: {}, screen: {}, Menu: { buildFromTemplate: template => template }, Tray: FakeTray, ipcMain: { handle: name => handlers.push(name) } }
     if (name === 'node:fs') return { ...fs, mkdirSync() {} }
     return createRequire(path.join(root, 'electron/main.cjs'))(name)
   }
   new Function('require', '__dirname', 'process', fs.readFileSync(path.join(root, 'electron/main.cjs'), 'utf8'))(
-    mockRequire, path.join(root, 'electron'), { platform: 'win32', env: {}, stdout, stderr },
+    mockRequire, path.join(root, 'electron'), { platform: 'win32', env: {}, stdout, stderr, on: (name, listener) => processEvents.on(name, listener) },
   )
   assert.doesNotThrow(() => stdout.emit('error', { code: 'EPIPE' }), 'A closed stdout pipe escaped the main process guard')
   assert.doesNotThrow(() => stderr.emit('error', { code: 'EPIPE' }), 'A closed stderr pipe escaped the main process guard')
@@ -78,6 +79,12 @@ async function checkMainLifecycle(acquired) {
   assert.equal(window.loads, 1, 'Duplicate launch reloaded the existing renderer')
   app.emit('activate')
   assert.equal(windows.length, 1)
+  // An unexpected error shows in the app, not in Electron's message box.
+  const { error } = console
+  console.error = () => {}
+  try { processEvents.emit('uncaughtException', new Error('made-up failure')) } finally { console.error = error }
+  assert.deepEqual(sent.at(-1), ['scrcpy:log', { level: 'error', text: 'Unexpected error: made-up failure', alert: true }])
+  assert.equal(boxes.length, 0, 'An unexpected error opened a system message box')
   // End the fake app's life as a real quit does, which also stops the device-poll timer
   // that would otherwise keep this test process running.
   app.emit('quit')

@@ -1,0 +1,6 @@
+/* The menu of the icon in the notification area. Its size is set in electron/main.cjs. */
+#menu.tray-menu { display: flex; flex-direction: column; gap: 2px; padding: 6px; border: 1px solid var(--line); background: var(--surface); user-select: none; }
+.tray-menu button { flex: 1; padding: 0 11px; border-radius: 6px; font-size: 13px; font-weight: 600; text-align: left; }
+.tray-menu button:focus { outline: none; background: color-mix(in srgb, var(--pink) 25%, var(--surface)); }
+.tray-menu button[aria-disabled="true"] { color: var(--muted); opacity: .6; cursor: default; }
+.tray-menu [role="separator"] { height: 1px; margin: 3px 5px; background: var(--line); }

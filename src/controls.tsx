@@ -1,8 +1,9 @@
-import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Info, RefreshCw } from 'lucide-react'
 import { validateOptionValue } from '../electron/scrcpy-args.mjs'
 import mascot from './assets/pepperon.webp'
 import { Dropdown } from './Dropdown'
+import { TextInput } from './TextInput'
 import type { LogEntry, StudioConfig } from './types'
 
 // The project mark is the maintainer's drawing, shown as is.
@@ -107,7 +108,7 @@ export function Field({ label, value, onChange, placeholder, hint, suffix, disab
   const problem = (next: string) => flag && next.trim() ? validateOptionValue(flag, next.trim(), runtimeVersion) : ''
   const { shown, change, commit } = useDraft(value, onChange, problem)
   const error = problem(shown)
-  return <label className="field"><span>{label}</span><div className="input-wrap"><input value={shown} placeholder={placeholder} disabled={disabled} aria-invalid={error ? true : undefined} aria-describedby={error ? id : undefined}
+  return <label className="field"><span>{label}</span><div className="input-wrap"><TextInput value={shown} placeholder={placeholder} disabled={disabled} aria-invalid={error ? true : undefined} aria-describedby={error ? id : undefined}
     onChange={(event) => change(event.target.value)}
     onBlur={(event) => commit(event.currentTarget.value)} onKeyDown={(event) => { if (event.key === 'Enter') commit(event.currentTarget.value) }} />{suffix && <em>{suffix}</em>}</div>
     {error ? <small className="field-error" id={id} role="status">{error} The last valid setting is unchanged.</small> : hint && <small>{hint}</small>}</label>
@@ -117,22 +118,24 @@ export function Select({ label, value, onChange, options, disabled = false }: { 
   return <div className="field"><span>{label}</span><Dropdown label={label} value={value} onChange={onChange} options={options} disabled={disabled} /></div>
 }
 
-export function Switch({ label, description, checked, onChange, disabled = false }: { label: string; description?: string; checked: boolean; onChange(value: boolean): void; disabled?: boolean }) {
-  return <label className={`switch-row ${disabled ? 'disabled' : ''}`}><span className="switch-copy">{label && <strong>{label}</strong>}{description && <small>{description}</small>}</span><input type="checkbox" checked={checked} disabled={disabled} onChange={(event) => onChange(event.target.checked)} /><i><b /></i></label>
+/** The real checkbox lies unseen over the drawn switch, so keys, forms and screen readers use it as usual. */
+export function Switch({ label, name, description, checked, onChange, disabled = false }: { label?: string; name?: string; description?: string; checked: boolean; onChange(value: boolean): void; disabled?: boolean }) {
+  return <label className={`switch-row ${disabled ? 'disabled' : ''}`}><span className="switch-copy">{label && <strong>{label}</strong>}{description && <small>{description}</small>}</span><input type="checkbox" role="switch" aria-label={name} checked={checked} disabled={disabled} onChange={(event) => onChange(event.target.checked)} /><i><b /></i></label>
 }
 
-export function Segmented({ value, options, onChange, disabled = false }: { value: string; options: Array<[string, string]>; onChange(value: string): void; disabled?: boolean }) {
-  return <div className="segmented">{options.map(([optionValue, label]) => <button disabled={disabled} className={value === optionValue ? 'active' : ''} key={optionValue} onClick={() => onChange(optionValue)}>{label}</button>)}</div>
+export function Slider({ label, value, unit, min, max, step = 1, onChange }: { label: string; value: number; unit: string; min: number; max: number; step?: number; onChange(value: number): void }) {
+  const fill = Math.max(0, Math.min(1, (value - min) / (max - min))) || 0
+  return <label className="range-field"><span>{label} <strong>{value}{unit}</strong></span><input type="range" className="slider" style={{ '--fill': fill } as CSSProperties} min={min} max={max} step={step} value={value} aria-label={label} aria-valuetext={`${value}${unit}`} onChange={(event) => onChange(Number(event.target.value))} /></label>
+}
+
+export function Segmented({ label, value, options, onChange, disabled = false }: { label: string; value: string; options: Array<[string, string]>; onChange(value: string): void; disabled?: boolean }) {
+  return <div className="segmented" role="group" aria-label={label}>{options.map(([optionValue, label]) => <button type="button" aria-pressed={value === optionValue} disabled={disabled} className={value === optionValue ? 'active' : ''} key={optionValue} onClick={() => onChange(optionValue)}>{label}</button>)}</div>
 }
 
 export const IS_WINDOWS = navigator.userAgent.includes('Windows')
 
 export function ModeSelect({ icon, label, value, options, unavailable = [], onChange, disabled = false }: { icon: ReactNode; label: string; value: string; options: string[]; unavailable?: string[]; onChange(value: string): void; disabled?: boolean }) {
   return <div className={`mode-select ${disabled ? 'disabled' : ''}`}><span className="mode-icon">{icon}</span><strong>{label}</strong><Dropdown label={label} value={value} options={options.map((option) => [option, option.toUpperCase(), unavailable.includes(option) && option !== value])} disabled={disabled} onChange={onChange} /></div>
-}
-
-export function ColorField({ label, value, onChange }: { label: string; value: string; onChange(value: string): void }) {
-  return <label className="color-field"><input type="color" value={value} onChange={(event) => onChange(event.target.value)} /><span><strong>{label}</strong><small>{value.toUpperCase()}</small></span></label>
 }
 
 export function EmptyState({ icon, title, text }: { icon: ReactNode; title: string; text: string }) {

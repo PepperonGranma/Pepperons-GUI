@@ -1,6 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { Check, ChevronDown } from 'lucide-react'
+import { overlayRoot, useAnchoredPosition, useDismiss } from './overlay'
 
 export type DropdownOption = [value: string, label: string, disabled?: boolean]
 
@@ -19,11 +20,12 @@ export function Dropdown({ label, value, options, onChange, disabled = false, pl
   const typeahead = useRef({ text: '', at: 0 })
   const [open, setOpen] = useState(false)
   const [activeValue, setActiveValue] = useState<string | null>(null)
-  const [position, setPosition] = useState({ left: 0, top: 0, width: 0, maxHeight: 280 })
   const enabled = options.filter((option) => !option[2])
   const selected = options.find((option) => option[0] === value)
   const activeIndex = options.findIndex((option) => option[0] === activeValue && !option[2])
   const expanded = open && !disabled
+  const position = useAnchoredPosition(trigger, menu, expanded, { minWidth: 220, limit: 280, count: options.length })
+  useDismiss(expanded, [trigger, menu], () => setOpen(false))
 
   function show(last = false) {
     if (disabled) return
@@ -80,44 +82,6 @@ export function Dropdown({ label, value, options, onChange, disabled = false, pl
     }
   }
 
-  useLayoutEffect(() => {
-    if (!expanded || !trigger.current) return
-    const reposition = () => {
-      const rect = trigger.current!.getBoundingClientRect()
-      const padding = 8
-      const width = Math.min(Math.max(rect.width, 220), window.innerWidth - padding * 2)
-      const below = window.innerHeight - rect.bottom - padding - 6
-      const above = rect.top - padding - 6
-      const upwards = below < 180 && above > below
-      const maxHeight = Math.max(40, Math.min(280, upwards ? above : below))
-      const height = Math.min(menu.current?.scrollHeight || maxHeight, maxHeight)
-      setPosition({
-        left: Math.max(padding, Math.min(rect.left, window.innerWidth - width - padding)),
-        top: upwards ? Math.max(padding, rect.top - height - 6) : rect.bottom + 6,
-        width, maxHeight,
-      })
-    }
-    reposition()
-    const observer = new ResizeObserver(reposition)
-    observer.observe(trigger.current)
-    const scroll = (event: Event) => { if (event.target !== menu.current) reposition() }
-    window.addEventListener('resize', reposition)
-    document.addEventListener('scroll', scroll, true)
-    return () => { observer.disconnect(); window.removeEventListener('resize', reposition); document.removeEventListener('scroll', scroll, true) }
-  }, [expanded, options.length, position.width])
-
-  useEffect(() => {
-    if (!expanded) return
-    const outside = (event: Event) => {
-      if (!trigger.current?.contains(event.target as Node) && !menu.current?.contains(event.target as Node)) setOpen(false)
-    }
-    const blur = () => setOpen(false)
-    document.addEventListener('pointerdown', outside)
-    document.addEventListener('focusin', outside)
-    window.addEventListener('blur', blur)
-    return () => { document.removeEventListener('pointerdown', outside); document.removeEventListener('focusin', outside); window.removeEventListener('blur', blur) }
-  }, [expanded])
-
   useEffect(() => {
     if (disabled) setOpen(false)
     if (open && !enabled.some((option) => option[0] === activeValue)) setActiveValue(enabled[0]?.[0] ?? null)
@@ -148,6 +112,6 @@ export function Dropdown({ label, value, options, onChange, disabled = false, pl
         <span>{option[1]}{option[2] && <small>Unavailable</small>}</span>
         {option[0] === value && <Check size={15} aria-hidden="true" />}
       </div>) : <div className="dropdown-empty">No options available</div>}
-    </div>, document.querySelector('.app') || document.body)}
+    </div>, overlayRoot())}
   </>
 }

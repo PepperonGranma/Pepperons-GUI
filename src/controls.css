@@ -1,0 +1,127 @@
+/* The app's own controls: slider, colour picker, disclosure, dialog, tooltip, error
+   screen. Loaded last, so the rules for touch screens at the end win. */
+
+.app {
+  --focus: var(--highlight-text);
+  --scroll: #4a4d57;
+  --scroll-active: #7c808c;
+  color-scheme: dark;
+}
+.app.theme-light { --scroll: #b4b4bd; --scroll-active: #85858f; color-scheme: light; }
+/* These stay dark in the light theme, and so does their focus ring. */
+.theme-light .connection-stage { --focus: color-mix(in srgb, var(--pink) 45%, #efeff1); }
+
+.app ::selection { color: var(--accent-ink); background: var(--accent); }
+
+/* Areas that scroll by themselves never bounce or pull the window along. Inside a page
+   the wheel moves on to the page once they reach their end. */
+.main-content, .sidebar nav, .dropdown-menu, .tour-dialog, .color-panel, .dialog-card { overscroll-behavior: none; }
+.compact-list, .activity-list.expanded, .command-preview, .category-scroll, .preset-compact { overscroll-behavior: none auto; }
+
+/* Fields that carry no frame of their own to light up. */
+.app :is(.pair-row, .option-editor, .profile-rename-form) input:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.app :is(.wifi-connect, .option-toolbar) > label:focus-within { border-color: var(--pink); box-shadow: 0 0 0 3px color-mix(in srgb, var(--pink) 12%, transparent); }
+.app :is(.input-wrap, .path-field, .pair-row, .wifi-connect, .option-editor, .profile-rename-form) input[aria-invalid="true"] { color: var(--danger); }
+.app { --danger: #ff758a; }
+.app.theme-light { --danger: #c8324b; }
+.inline-error { margin: 7px 0 0; color: var(--danger); font-size: 11px; line-height: 1.45; overflow-wrap: anywhere; }
+
+/* The slide-in navigation takes no focus while it is off screen. */
+@media (max-width: 920px) {
+  .sidebar { visibility: hidden; transition: transform .2s, visibility 0s .2s; }
+  .sidebar.is-open { visibility: visible; transition: transform .2s; }
+}
+
+/* ── Switch ─────────────────────────────────────────────────────────────── */
+
+.switch-row { position: relative; }
+.app .switch-row input { position: absolute; right: 0; width: 32px; height: 18px; }
+.switch-row input:focus-visible { outline: none; }
+.switch-row input:focus-visible + i { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+/* ── Slider ─────────────────────────────────────────────────────────────── */
+
+.slider { --thumb: 16px; display: block; width: 100%; height: 16px; margin: 0; color: var(--pink); cursor: pointer; touch-action: pan-y; }
+.app .range-field { margin-bottom: 22px; }
+.range-field .slider { margin-top: 12px; }
+.slider::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 6px;
+  background: linear-gradient(to right, currentColor calc(var(--thumb) / 2 + var(--fill) * (100% - var(--thumb))), color-mix(in srgb, var(--text) 18%, transparent) 0);
+}
+.slider::-webkit-slider-thumb { appearance: none; width: var(--thumb); height: var(--thumb); margin-top: calc((6px - var(--thumb)) / 2); border: 3px solid var(--surface); border-radius: 50%; background: currentColor; box-shadow: 0 0 0 1px currentColor; }
+.slider:focus-visible { outline-offset: 4px; border-radius: 6px; }
+
+/* ── Colour field and picker ────────────────────────────────────────────── */
+
+.app .color-field { width: 100%; min-width: 0; text-align: left; }
+.color-swatch { flex: 0 0 auto; width: 31px; height: 31px; border-radius: 8px; background: var(--swatch); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 22%, transparent); }
+.color-field[aria-expanded="true"] { border-color: var(--pink); }
+.color-panel { position: fixed; z-index: 150; overflow: hidden auto; display: grid; gap: 12px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; color: var(--text); background: var(--surface); box-shadow: 0 12px 35px rgba(0,0,0,.32); -webkit-app-region: no-drag; }
+.color-plane { position: relative; height: 132px; border-radius: 8px; background: linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, hsl(var(--hue) 100% 50%)); cursor: crosshair; touch-action: none; }
+.color-plane > i { position: absolute; left: var(--x); top: var(--y); width: 16px; height: 16px; border: 2px solid #fff; border-radius: 50%; background: var(--swatch); box-shadow: 0 0 0 1px rgba(0,0,0,.55); transform: translate(-50%, -50%); pointer-events: none; }
+.app .color-panel .hue { color: hsl(var(--hue) 100% 50%); }
+.color-panel .hue::-webkit-slider-runnable-track { background: linear-gradient(to right in hsl longer hue, hsl(0 100% 50%), hsl(360 100% 50%)); }
+.color-panel .hue::-webkit-slider-thumb { border-color: #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.55); }
+.color-hex { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 0 10px; color: var(--muted); font-size: 12px; font-weight: 700; }
+.color-hex .input-wrap { height: 34px; }
+.color-hex input { font-family: var(--font-mono); }
+.color-hex .inline-error { grid-column: 1 / -1; }
+
+/* ── Disclosure ─────────────────────────────────────────────────────────── */
+
+.guide-help .disclosure { margin-bottom: 8px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); }
+.disclosure h3 { font: inherit; }
+.disclosure-trigger { display: flex; align-items: center; gap: 9px; width: 100%; padding: 15px 17px; border-radius: var(--radius); color: var(--text); font-size: 13px; font-weight: 600; text-align: left; }
+.disclosure-trigger::before { content: ''; flex: 0 0 auto; border-block: 4px solid transparent; border-left: 6px solid var(--highlight-text); transition: rotate .15s; }
+.disclosure-trigger[aria-expanded="true"]::before { rotate: 90deg; }
+.disclosure-trigger:focus-visible { outline-offset: -3px; }
+.disclosure-body { padding: 0 17px 17px; color: var(--muted); font-size: 13px; line-height: 1.8; }
+
+/* ── Dialog ─────────────────────────────────────────────────────────────── */
+
+.dialog { position: fixed; z-index: 400; inset: 0; display: grid; place-items: center; padding: 16px; }
+.dialog-backdrop { position: absolute; inset: 0; background: rgba(0,0,0,.55); backdrop-filter: blur(3px); }
+.dialog-card { position: relative; width: min(400px, 100%); max-height: calc(100dvh - 32px); overflow-y: auto; padding: 20px; border: 1px solid var(--line); border-radius: max(12px, var(--radius)); color: var(--text); background: var(--surface); box-shadow: 0 26px 70px rgba(0,0,0,.45); -webkit-app-region: no-drag; }
+.dialog-card h2 { font-size: 16px; line-height: 1.35; overflow-wrap: anywhere; }
+.dialog-card p { margin-top: 7px; color: var(--muted); font-size: 13px; line-height: 1.6; overflow-wrap: anywhere; }
+.dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 20px; }
+.dialog-actions button { min-height: 38px; padding: 0 16px; border-radius: 9px; font-size: 13px; font-weight: 700; }
+.dialog-actions .danger { color: #fff; background: #c02540; }
+.tour-dialog { -webkit-app-region: no-drag; }
+
+/* ── Tooltip ────────────────────────────────────────────────────────────── */
+
+.tooltip { position: fixed; z-index: 700; width: max-content; max-width: min(320px, calc(100% - 16px)); padding: 6px 9px; border: 1px solid var(--line); border-radius: 7px; color: var(--text); background: var(--panel-2); box-shadow: 0 8px 24px rgba(0,0,0,.3); font-size: 12px; line-height: 1.45; overflow-wrap: anywhere; pointer-events: none; }
+
+/* ── Error screen ───────────────────────────────────────────────────────── */
+
+.error-screen { display: grid; place-items: center; padding: 24px; -webkit-app-region: drag; }
+.error-screen .dialog-card { width: min(460px, 100%); }
+.error-screen pre { max-height: 130px; margin-top: 14px; padding: 10px; overflow: auto; overscroll-behavior: none auto; border: 1px solid var(--line); border-radius: 8px; color: var(--muted); font-size: 11px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+
+/* ── Hover and touch ────────────────────────────────────────────────────── */
+
+@media (hover: hover) {
+  .guide-help .disclosure:hover { border-color: color-mix(in srgb, var(--pink) 45%, var(--line)); }
+  .color-field:hover { border-color: color-mix(in srgb, var(--text) 22%, transparent); }
+  .dialog-actions .danger:hover { background: #a81c35; }
+}
+
+/* A finger needs about 44px, and phones zoom into fields under 16px. */
+@media (pointer: coarse) {
+  .app { --control-height: 44px !important; }
+  .app :is(.input-wrap, .path-field, .pair-row, .wifi-connect, .option-editor, .option-toolbar, .global-search, .profile-rename-form) input { font-size: 16px; }
+  .app :is(.input-wrap, .path-field, .global-search, .wifi-connect > label, .option-toolbar > label, .segmented, .switch-row, .dropdown-option, .device-picker, .mode-select .dropdown-trigger, .pair-row input, .pair-row button, .wifi-connect button, .option-editor > input, .option-editor > button, .profile-rename-form input, .profile-actions button, .preset-compact button, .value-shortcuts button, .category-scroll button, .clear-options, .text-button, .hero-chip:is(button), .primary, .secondary, .guide-actions button, .tour-nav button, .tour-progress button, .dialog-actions button) { min-height: 44px; }
+  .app :is(.icon-button, .icon-button.tiny, .window-controls button, .tour-close, .option-editor > button) { min-width: 44px; min-height: 44px; }
+  /* These frame the control inside, so their borders come on top. */
+  .app :is(.input-wrap, .path-field, .device-picker) { height: 46px; }
+  .app .guide-tour-banner > button { min-height: 44px; }
+  .app .segmented button { min-height: 36px; }
+  .app .preset-compact, .app .category-scroll { height: auto; }
+  .slider { --thumb: 24px; height: 44px; }
+  .range-field .slider { margin-top: 0; }
+  .color-panel { gap: 6px; }
+  @media (max-width: 920px) { .app .topbar { grid-template-columns: 44px minmax(150px, 250px) minmax(130px, 1fr) auto; } }
+  @media (max-width: 680px) { .app .topbar { grid-template-columns: 44px minmax(0, 1fr) auto; } }
+}

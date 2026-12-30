@@ -2,6 +2,7 @@ import { Command, Search, Sparkles, Trash2 } from 'lucide-react'
 import { api } from '../api'
 import { CommandCard } from '../CommandCard'
 import { PageFrame, EmptyState } from '../controls'
+import { TextInput } from '../TextInput'
 import { applyGuidedOptionValue, getGuidedOptionValue } from '../options'
 import type { CliOption, LogEntry, StudioConfig } from '../types'
 
@@ -31,8 +32,8 @@ export function OptionsPage({ options, config, setConfig, search, onSearch, cate
   }
   return <PageFrame title="Every command" subtitle="The complete Scrcpy option surface, refreshed from your installed runtime." icon={<Command />} badge={`${options.length} FLAGS`}>
     <div className="option-toolbar">
-      <label><Search size={17} /><input value={search} onChange={(event) => onSearch(event.target.value)} placeholder="Filter by flag or description…" /></label>
-      <div className="category-scroll">{categories.map((item) => <button className={category === item ? 'active' : ''} key={item} onClick={() => onCategory(item)}>{item}</button>)}</div>
+      <label><Search size={17} /><TextInput aria-label="Filter commands" value={search} onChange={(event) => onSearch(event.target.value)} placeholder="Filter by flag or description…" /></label>
+      <div className="category-scroll">{categories.map((item) => <button type="button" className={category === item ? 'active' : ''} aria-pressed={category === item} key={item} onClick={() => onCategory(item)}>{item}</button>)}</div>
       {activeCount > 0 && <button className="clear-options" onClick={() => setConfig((current) => ({ ...current, extras: {} }))}><Trash2 size={14} />Clear {activeCount}</button>}
     </div>
     <div className="options-meta"><span>Showing {filtered.length} commands</span><span><Sparkles size={14} />Known fields are synchronized with the guided controls</span></div>

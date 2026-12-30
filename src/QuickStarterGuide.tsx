@@ -1,5 +1,6 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import { ArrowRight, AudioLines, Command, Download, Gamepad2, Info, Monitor, Play, Save, Sparkles, Usb, Video, type LucideIcon } from 'lucide-react'
+import { Disclosure } from './Disclosure'
 import { Github } from './icons'
 import type { NavId } from './types'
 
@@ -85,9 +86,9 @@ export function QuickStarterGuide({ onNavigate, onStartTour }: { onNavigate(page
 
     <section className="guide-help" aria-labelledby="guide-help-title">
       <h2 id="guide-help-title">If something gets stuck</h2>
-      <details><summary>No device appears, or it says unauthorized</summary><p>Unlock your phone and check for the USB debugging approval prompt. Confirm the cable supports data, then use the refresh button on Studio’s Connected device card. Only select a device you recognize.</p></details>
-      <details><summary>I want to connect over Wi-Fi</summary><p>Put the PC and phone on the same trusted network. For wireless debugging pairing, enter the phone’s pairing IP:port and pairing code in Studio’s ADB Connection card, then choose Pair. Replace the address with the phone’s connection IP:port and choose Connect—the pairing and connection ports can differ.</p></details>
-      <details><summary>Start Mirroring is disabled, or the session fails</summary><p>Start Mirroring needs an installed runtime and an authorized device. In Video, make sure Capture source is the source you intend to use. Check Studio’s Activity log for the actual error, then review the selected codec, encoder, or recording destination before retrying.</p></details>
+      <Disclosure title="No device appears, or it says unauthorized"><p>Unlock your phone and check for the USB debugging approval prompt. Confirm the cable supports data, then use the refresh button on Studio’s Connected device card. Only select a device you recognize.</p></Disclosure>
+      <Disclosure title="I want to connect over Wi-Fi"><p>Put the PC and phone on the same trusted network. For wireless debugging pairing, enter the phone’s pairing IP:port and pairing code in Studio’s ADB Connection card, then choose Pair. Replace the address with the phone’s connection IP:port and choose Connect—the pairing and connection ports can differ.</p></Disclosure>
+      <Disclosure title="Start Mirroring is disabled, or the session fails"><p>Start Mirroring needs an installed runtime and an authorized device. In Video, make sure Capture source is the source you intend to use. Check Studio’s Activity log for the actual error, then review the selected codec, encoder, or recording destination before retrying.</p></Disclosure>
     </section>
   </article>
 }

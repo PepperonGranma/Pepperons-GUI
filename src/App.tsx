@@ -1,10 +1,14 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Activity, AudioLines, Check, CircleDot as Record, Command, Copy, Gamepad2, LayoutDashboard, Menu, Minus, Monitor, Palette, Save, Search, Square, Video, X } from 'lucide-react'
 import { Github } from './icons'
 import { withConstraints } from '../electron/command-constraints.mjs'
 import { formatCommand, platformIssue } from '../electron/scrcpy-args.mjs'
 import { api } from './api'
 import { useInteractiveSurfaces } from './interactions'
+import { modalOpen } from './overlay'
+import { TextInput } from './TextInput'
+import { readStored, readTheme, themeStyle } from './theme'
+import { TooltipLayer } from './Tooltip'
 import { BrandMark, IS_WINDOWS, RuntimeVersionContext } from './controls'
 import { Dropdown } from './Dropdown'
 import { FirstRunTour } from './FirstRunTour'
@@ -43,13 +47,6 @@ type ToastTone = 'success' | 'error'
 
 function isFirstRun() {
   try { return localStorage.getItem(ONBOARDING_KEY) !== 'seen' } catch { return true }
-}
-
-function readStored<T>(key: string, fallback: T): T {
-  try {
-    const raw = localStorage.getItem(key)
-    return raw ? { ...fallback, ...JSON.parse(raw) } : fallback
-  } catch { return fallback }
 }
 
 const PLATFORM = IS_WINDOWS ? 'win32' : navigator.userAgent.includes('Mac') ? 'darwin' : 'linux'
@@ -110,21 +107,12 @@ function timeNow() {
   return new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
 }
 
-function accentInk(hex: string) {
-  const value = hex.replace('#', '')
-  if (!/^[0-9a-f]{6}$/i.test(value)) return '#ffffff'
-  const [red, green, blue] = [value.slice(0, 2), value.slice(2, 4), value.slice(4, 6)].map((channel) => parseInt(channel, 16) / 255)
-  const linear = (channel: number) => channel <= .04045 ? channel / 12.92 : ((channel + .055) / 1.055) ** 2.4
-  const luminance = .2126 * linear(red) + .7152 * linear(green) + .0722 * linear(blue)
-  return luminance > .46 ? '#111114' : '#ffffff'
-}
-
 export default function App() {
   const [activeNav, setActiveNav] = useState<NavId>('studio')
   const [config, setConfig] = useState<StudioConfig>(() => {
     try { return normalizeConfig(JSON.parse(localStorage.getItem('scrcpy-studio:config') || 'null')) } catch { return structuredClone(DEFAULT_CONFIG) }
   })
-  const [theme, setTheme] = useState<ThemeSettings>(() => readStored('scrcpy-studio:theme', DEFAULT_THEME))
+  const [theme, setTheme] = useState<ThemeSettings>(readTheme)
   const [profiles, setProfiles] = useState<SavedProfile[]>(readProfiles)
   const [runtime, setRuntime] = useState<RuntimeStatus | null>(null)
   const [appUpdate, setAppUpdate] = useState<AppUpdateStatus | null>(null)
@@ -253,7 +241,10 @@ export default function App() {
       }, 420)
     })
     api.getAppSettings().then((settings) => { if (mounted) setAppSettings(settings) }).catch(() => undefined)
-    const removeLog = api.onLog((entry) => addLog(entry.level, entry.text))
+    const removeLog = api.onLog((entry) => {
+      addLog(entry.level, entry.text)
+      if (entry.alert) setToast('Something went wrong — see activity', 'error')
+    })
     const removeState = api.onState((next) => {
       setSession(next)
       if (next.status !== previousSessionStatus.current) {
@@ -414,13 +405,14 @@ export default function App() {
     setToast(`${next.label} preset applied`)
   }
 
+  /** Returns what went wrong, or nothing. */
   async function connectWifi() {
     const host = wifiAddress.trim()
-    if (!host) return
     const address = host.includes(':') ? host : `${host}:5555`
     const result = await api.adbAction('connect', { address }).catch((error) => ({ code: 1, output: error.message }))
     addLog(result.code === 0 ? 'success' : 'error', result.output)
     await refreshDevices()
+    return result.code === 0 ? '' : result.output || 'Could not connect — see activity.'
   }
 
   async function refreshAll() {
@@ -468,15 +460,12 @@ export default function App() {
 
   function renameProfile(id: string, name: string) {
     const clean = name.trim()
-    if (!clean) { setToast('Profile name cannot be empty', 'error'); return false }
-    if (clean.length > PROFILE_NAME_LIMIT) { setToast(`Profile names are limited to ${PROFILE_NAME_LIMIT} characters`, 'error'); return false }
-    if (profiles.some((item) => item.id !== id && item.name.toLocaleLowerCase() === clean.toLocaleLowerCase())) {
-      setToast('That profile name already exists', 'error')
-      return false
-    }
+    if (!clean) return 'Profile name cannot be empty'
+    if (clean.length > PROFILE_NAME_LIMIT) return `Profile names are limited to ${PROFILE_NAME_LIMIT} characters`
+    if (profiles.some((item) => item.id !== id && item.name.toLocaleLowerCase() === clean.toLocaleLowerCase())) return 'That profile name already exists'
     setProfiles((current) => current.map((item) => item.id === id ? { ...item, name: clean, updatedAt: Date.now() } : item))
     setToast(`${clean} renamed`)
-    return true
+    return ''
   }
 
   async function changeAppSetting(key: keyof AppSettings, value: boolean) {
@@ -494,16 +483,6 @@ export default function App() {
     if (id !== 'options') setSearch('')
   }
 
-  const style = {
-    '--accent': theme.accent,
-    '--accent-ink': accentInk(theme.accent),
-    '--mint': theme.mint,
-    '--pink': theme.pink,
-    '--surface': theme.mode === 'light' ? theme.lightSurface : theme.surface,
-    '--radius': `${theme.radius}px`,
-    '--control-height': theme.density === 'compact' ? '34px' : '40px',
-    '--fx': Math.max(0, Math.min(100, Number(theme.glow) || 0)) / 100,
-  } as CSSProperties
   const appRoot = useRef<HTMLDivElement>(null)
   const animated = theme.motion !== 'off'
   useInteractiveSurfaces(appRoot, { spotlight: theme.spotlight, tilt: theme.tilt && animated, ripple: animated })
@@ -511,7 +490,7 @@ export default function App() {
   const pageProps = { config, update, setConfig, addLog }
   useEffect(() => {
     const jump = (event: KeyboardEvent) => {
-      if (!event.ctrlKey || event.altKey || event.shiftKey || event.metaKey || !/^[1-9]$/.test(event.key)) return
+      if (!event.ctrlKey || event.altKey || event.shiftKey || event.metaKey || !/^[1-9]$/.test(event.key) || modalOpen()) return
       event.preventDefault()
       setActiveNav(NAV_ITEMS[Number(event.key) - 1].id)
       setMobileNav(false)
@@ -532,15 +511,15 @@ export default function App() {
   }, [activeNav])
 
   return (
-    <div ref={appRoot} className={`app theme-${theme.mode} density-${theme.density} motion-${theme.motion} backdrop-${theme.backdrop} ${theme.pattern ? 'has-pattern' : ''} ${theme.tilt && animated ? 'fx-tilt' : ''} ${theme.spotlight ? 'fx-spotlight' : ''}`} style={style}>
+    <div ref={appRoot} className={`app theme-${theme.mode} density-${theme.density} motion-${theme.motion} backdrop-${theme.backdrop} ${theme.pattern ? 'has-pattern' : ''} ${theme.tilt && animated ? 'fx-tilt' : ''} ${theme.spotlight ? 'fx-spotlight' : ''}`} style={themeStyle(theme)}>
       <Sidebar active={activeNav} open={mobileNav} commandCount={options.length} onSelect={activateNav} onClose={() => setMobileNav(false)} />
       <div className="app-shell">
         <TopBar
           devices={devices} selected={config.serial} onDevice={(serial) => update('serial', serial)}
           search={search} onSearch={(value) => { setSearch(value); if (value) { setActiveNav('options'); setOptionsCategory('All') } }}
-          onMenu={() => setMobileNav((value) => !value)}
+          menuOpen={mobileNav} onMenu={() => setMobileNav((value) => !value)}
         />
-        <RuntimeVersionContext.Provider value={runtime?.installedVersion || ''}><div className="canvas"><div className="backdrop" aria-hidden="true"><i /><i /><i /></div><main className="main-content">
+        <RuntimeVersionContext.Provider value={runtime?.installedVersion || ''}><div className="canvas" inert={mobileNav}><div className="backdrop" aria-hidden="true"><i /><i /><i /></div><main className="main-content">
           {activeNav === 'studio' && <StudioPage
             {...pageProps} runtime={runtime} appUpdate={appUpdate} devices={devices} device={selectedDevice} capabilities={deviceCapabilities} capabilitiesLoading={capabilitiesLoading} capabilitiesError={capabilitiesError} session={session} args={args}
             commandText={commandText} logs={logs} loading={loading} installing={installing} installProgress={installProgress}
@@ -576,6 +555,7 @@ export default function App() {
         { label: 'Looking for Android devices', done: startupDone.devices },
         { label: 'Restoring your session', done: startupDone.session },
       ]} />}
+      <TooltipLayer />
       <div className="toast-region" role="status" aria-live="polite">{toast && <div className={`toast ${toast.tone}`}>{toast.tone === 'error' ? <X size={16} /> : <Check size={16} />}{toast.text}</div>}</div>
     </div>
   )
@@ -589,9 +569,22 @@ function Sidebar({ active, open, commandCount, onSelect, onClose }: { active: Na
       <Icon size={18} /><span>{label}</span>{id === 'options' && commandCount > 0 && <em>{commandCount}</em>}<kbd aria-hidden="true">Ctrl {shortcut}</kbd>
     </button>
   }
+  // On narrow windows the navigation slides in: focus follows it, and Escape closes it.
+  const panel = useRef<HTMLElement>(null)
+  useEffect(() => {
+    if (!open) return
+    panel.current?.querySelector<HTMLElement>('[aria-current="page"]')?.focus()
+    const close = () => { onClose(); document.querySelector<HTMLElement>('.mobile-menu')?.focus() }
+    const key = (event: KeyboardEvent) => { if (event.key === 'Escape' && !event.defaultPrevented) close() }
+    const narrow = window.matchMedia('(max-width: 920px)')
+    const widened = () => { if (!narrow.matches) onClose() }
+    window.addEventListener('keydown', key)
+    narrow.addEventListener('change', widened)
+    return () => { window.removeEventListener('keydown', key); narrow.removeEventListener('change', widened) }
+  }, [open])
   return <>
     {open && <button className="sidebar-scrim" onClick={onClose} aria-label="Close navigation" />}
-    <aside className={`sidebar ${open ? 'is-open' : ''}`}>
+    <aside ref={panel} className={`sidebar ${open ? 'is-open' : ''}`}>
       <div className="sidebar-brand">
         <BrandMark />
         <div><strong>Pepperon</strong><span>GUI</span></div>
@@ -611,16 +604,16 @@ function Sidebar({ active, open, commandCount, onSelect, onClose }: { active: Na
   </>
 }
 
-function TopBar({ devices, selected, onDevice, search, onSearch, onMenu }: {
+function TopBar({ devices, selected, onDevice, search, onSearch, menuOpen, onMenu }: {
   devices: Device[]; selected: string; onDevice(value: string): void; search: string;
-  onSearch(value: string): void; onMenu(): void
+  onSearch(value: string): void; menuOpen: boolean; onMenu(): void
 }) {
   const selectedDevice = devices.find((device) => device.serial === selected)
   const searchInput = useRef<HTMLInputElement>(null)
   const [maximized, setMaximized] = useState(false)
   useEffect(() => {
     const focusSearch = (event: KeyboardEvent) => {
-      if (event.ctrlKey && !event.altKey && event.key.toLowerCase() === 'k') {
+      if (event.ctrlKey && !event.altKey && event.key.toLowerCase() === 'k' && !modalOpen()) {
         event.preventDefault()
         searchInput.current?.focus()
         searchInput.current?.select()
@@ -634,17 +627,17 @@ function TopBar({ devices, selected, onDevice, search, onSearch, onMenu }: {
   }, [])
   const windowAction = (action: 'minimize' | 'toggle-maximize' | 'close') => { api.windowAction(action).catch(console.error) }
   return <header className="topbar">
-    <button className="icon-button mobile-menu" onClick={onMenu} aria-label="Open navigation"><Menu size={18} /></button>
+    <button className="icon-button mobile-menu" onClick={onMenu} aria-label={menuOpen ? 'Close navigation' : 'Open navigation'} aria-expanded={menuOpen}><Menu size={18} /></button>
     <div className="device-picker">
       <span className={`status-dot ${selectedDevice?.state === 'device' ? 'online' : selectedDevice ? 'warning' : ''}`} />
       <Dropdown label="Android device" value={devices.length ? selected : ''} onChange={onDevice} disabled={!devices.length}
         placeholder="No Android device" options={devices.map((device) => [device.serial, `${device.model} · ${device.connection}${device.state !== 'device' ? ` · ${device.state}` : ''}`])} />
     </div>
-    <label className="global-search"><Search size={17} /><input ref={searchInput} aria-label="Search commands" aria-keyshortcuts="Control+K" value={search} onChange={(event) => onSearch(event.target.value)} placeholder="Search every Scrcpy command…" /><kbd>CTRL + K</kbd></label>
-    <div className="window-controls" aria-label="Window controls">
-      <button onClick={() => windowAction('minimize')} disabled={!window.scrcpyStudio} title="Minimize" aria-label="Minimize"><Minus size={16} /></button>
-      <button onClick={() => windowAction('toggle-maximize')} disabled={!window.scrcpyStudio} title={maximized ? 'Restore window' : 'Maximize'} aria-label={maximized ? 'Restore window' : 'Maximize'}>{maximized ? <Copy size={14} /> : <Square size={14} />}</button>
-      <button className="window-close" onClick={() => windowAction('close')} disabled={!window.scrcpyStudio} title="Close" aria-label="Close"><X size={18} /></button>
+    <label className="global-search"><Search size={17} /><TextInput ref={searchInput} aria-label="Search commands" aria-keyshortcuts="Control+K" value={search} onChange={(event) => onSearch(event.target.value)} placeholder="Search every Scrcpy command…" /><kbd>CTRL + K</kbd></label>
+    <div className="window-controls" role="group" aria-label="Window controls">
+      <button onClick={() => windowAction('minimize')} disabled={!window.scrcpyStudio} data-tip="Minimize" aria-label="Minimize"><Minus size={16} /></button>
+      <button onClick={() => windowAction('toggle-maximize')} disabled={!window.scrcpyStudio} data-tip={maximized ? 'Restore window' : 'Maximize'} aria-label={maximized ? 'Restore window' : 'Maximize'}>{maximized ? <Copy size={14} /> : <Square size={14} />}</button>
+      <button className="window-close" onClick={() => windowAction('close')} disabled={!window.scrcpyStudio} data-tip="Close" aria-label="Close"><X size={18} /></button>
     </div>
   </header>
 }

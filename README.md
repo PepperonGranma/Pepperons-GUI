@@ -164,7 +164,7 @@ source and are intentionally ignored.
 
 ```text
 electron/   Electron main process, IPC boundary, argument validation, output parsers,
-            and scrcpy constraints
+            and scrcpy constraints (index.html is the main window, tray.html the tray menu)
 src/        React renderer: app shell, pages/, shared controls, command catalog, tour
 test/       Unit tests (node:test) for the dependency-free electron/ modules
 scripts/    Icon exporter plus device, UI, package, and lifecycle checks

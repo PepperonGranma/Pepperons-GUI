@@ -290,7 +290,8 @@ export interface StudioApi {
   /** Resolves to the chosen file's text, or null when the dialog was cancelled. */
   importProfiles(): Promise<string | null>
   openExternal(url: string): Promise<boolean>
-  onLog(callback: (payload: Omit<LogEntry, 'id' | 'time'>) => void): () => void
+  /** `alert` marks a failure the person should hear about at once, not only in the activity log. */
+  onLog(callback: (payload: Omit<LogEntry, 'id' | 'time'> & { alert?: boolean }) => void): () => void
   onState(callback: (payload: SessionState) => void): () => void
   onInstallProgress(callback: (payload: { progress: number; message: string }) => void): () => void
   /** Called every few seconds to check the attached devices, on time even while the window is hidden. */

@@ -103,7 +103,9 @@
   transition: color .16s var(--ease), background .16s var(--ease), box-shadow .16s var(--ease);
 }
 .app .sidebar nav button > svg { transition: transform .2s var(--ease), color .16s var(--ease); }
-.app .sidebar nav button:hover > svg { transform: scale(1.08); }
+@media (hover: hover) {
+  .app .sidebar nav button:hover > svg { transform: scale(1.08); }
+}
 .app .sidebar nav button.active {
   background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 26%, transparent), color-mix(in srgb, var(--accent) 7%, transparent));
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 22%, transparent);
@@ -122,14 +124,19 @@
   pointer-events: none;
   transition: opacity .16s var(--ease);
 }
-.app .sidebar nav button:is(:hover, :focus-visible) kbd { opacity: 1; }
+.app .sidebar nav button:focus-visible kbd { opacity: 1; }
+@media (hover: hover) {
+  .app .sidebar nav button:hover kbd { opacity: 1; }
+}
 
 .app .topbar { box-shadow: 0 14px 30px -26px rgba(0, 0, 0, .9); }
-.app :is(.input-wrap, .select-wrap, .path-field, .global-search) {
+.app :is(.input-wrap, .path-field, .global-search) {
   transition: border-color .16s var(--ease), box-shadow .16s var(--ease), background .16s var(--ease);
 }
-.app :is(.input-wrap, .select-wrap, .path-field, .global-search):hover:not(:focus-within) {
+@media (hover: hover) {
+  .app :is(.input-wrap, .path-field, .global-search):hover:not(:focus-within) {
   border-color: color-mix(in srgb, var(--text) 22%, transparent);
+}
 }
 
 /* ── Surfaces ───────────────────────────────────────────────────────────── */
@@ -139,14 +146,18 @@
   box-shadow: var(--card-shadow);
   transition: border-color .2s var(--ease), box-shadow .2s var(--ease);
 }
-.app :is(.section-card, .profile-card, .guide-step):hover { border-color: var(--card-border-hover); }
+@media (hover: hover) {
+  .app :is(.section-card, .profile-card, .guide-step):hover { border-color: var(--card-border-hover); }
+}
 .app .card-header { border-bottom-color: color-mix(in srgb, var(--line) 70%, transparent); }
 .app .card-icon {
   background: linear-gradient(140deg, color-mix(in srgb, var(--accent) 24%, transparent), color-mix(in srgb, var(--pink) 10%, transparent));
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 24%, transparent);
 }
 .app .option-row { transition: border-color .16s var(--ease), background .16s var(--ease); }
-.app .option-row:hover:not(.unavailable) { border-color: var(--card-border-hover); }
+@media (hover: hover) {
+  .app .option-row:hover:not(.unavailable) { border-color: var(--card-border-hover); }
+}
 
 /* ── Dashboard hero ─────────────────────────────────────────────────────── */
 
@@ -191,8 +202,10 @@
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .28), 0 12px 26px -12px var(--glow);
 }
 .app .primary { transition: transform .14s var(--ease), filter .14s var(--ease), box-shadow .2s var(--ease), background .14s var(--ease); }
-.app .primary:hover:not(:disabled) { filter: brightness(1.07) saturate(1.05); }
-.app .primary:not(.stop):hover:not(:disabled) { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .32), 0 16px 32px -12px var(--glow); }
+@media (hover: hover) {
+  .app .primary:hover:not(:disabled) { filter: brightness(1.07) saturate(1.05); }
+  .app .primary:not(.stop):hover:not(:disabled) { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .32), 0 16px 32px -12px var(--glow); }
+}
 .app .primary:active:not(:disabled) { transform: scale(.985); }
 .app .primary:disabled { box-shadow: none; filter: saturate(.6); }
 .app :is(.secondary, .icon-button, .text-button) { transition: color .16s var(--ease), background .16s var(--ease), border-color .16s var(--ease); }
@@ -214,14 +227,16 @@
 .theme-light .global-search kbd { color: #5f5f69; }
 .theme-light .session-status.status-offline { color: #5f5f69; }
 .theme-light .text-button { color: #5f5f69; }
-.theme-light .text-button:hover { color: #18181b; }
+@media (hover: hover) {
+  .theme-light .text-button:hover { color: #18181b; }
+}
 .theme-light .live-indicator { color: #1c7f52; }
 .theme-light .segmented button:not(.active) { color: #66666f; }
 .theme-light .accent-note p { color: #55555f; }
 .theme-light .options-meta { color: #66666f; }
 .theme-light .color-field small { color: #66666f; }
 .theme-light .command-constraints .constraint-source { color: color-mix(in srgb, var(--pink) 58%, #000); }
-.theme-light :is(.input-wrap em, .select-wrap svg, .latency-scale) { color: #667080; }
+.theme-light :is(.input-wrap em, .latency-scale) { color: #667080; }
 
 
 /* At-a-glance setup chips in the dashboard hero. */
@@ -294,7 +309,9 @@
 
 /* Hero chips are shortcuts to the page that owns each value. */
 .app button.hero-chip { cursor: pointer; transition: color .16s var(--ease), border-color .16s var(--ease), background .16s var(--ease), translate .16s var(--ease); }
-.app button.hero-chip:hover { border-color: color-mix(in srgb, var(--accent) 45%, transparent); background: color-mix(in srgb, var(--accent) 12%, var(--panel)); translate: 0 -1px; }
+@media (hover: hover) {
+  .app button.hero-chip:hover { border-color: color-mix(in srgb, var(--accent) 45%, transparent); background: color-mix(in srgb, var(--accent) 12%, var(--panel)); translate: 0 -1px; }
+}
 
 /* 3D device: the stage supplies perspective, the phone leans toward the pointer.
    `rotate` is separate from `transform`, so the existing idle/live animations keep running. */
@@ -306,7 +323,9 @@
     0 0 calc(var(--fx, .6) * 34px) color-mix(in srgb, var(--accent) 26%, transparent);
   transition: rotate .22s ease-out, transform .45s ease, border-color .3s ease, box-shadow .22s ease-out;
 }
-.app.fx-tilt .connection-stage:not(:hover) .connection-phone { transition: rotate .7s var(--ease), transform .45s ease, border-color .3s ease, box-shadow .7s var(--ease); }
+@media (hover: hover) {
+  .app.fx-tilt .connection-stage:not(:hover) .connection-phone { transition: rotate .7s var(--ease), transform .45s ease, border-color .3s ease, box-shadow .7s var(--ease); }
+}
 .app.fx-tilt .connection-screen .cat-mark { translate: calc(var(--tx, 0) * 5px) calc(var(--ty, 0) * 5px); transition: translate .22s ease-out; }
 .app.fx-tilt .connection-rings { translate: calc(var(--tx, 0) * -8px) calc(var(--ty, 0) * -6px); transition: translate .4s var(--ease); }
 /* Moving glare across the glass. */
@@ -327,8 +346,9 @@
   rotate: var(--tilt-ax, 0) var(--tilt-ay, 1) 0 var(--tilt-deg, 0deg);
   transition: rotate .22s ease-out, box-shadow .3s ease;
 }
-.app.fx-tilt :is(.signal-art, .mini-window, .theme-swatch-preview):not(:hover),
-.app.fx-tilt .signal-art:not(:hover) .signal-phone { transition: rotate .7s var(--ease); }
+@media (hover: hover) {
+  .app.fx-tilt :is(.signal-art, .mini-window, .theme-swatch-preview):not(:hover), .app.fx-tilt .signal-art:not(:hover) .signal-phone { transition: rotate .7s var(--ease); }
+}
 .app.fx-tilt .profile-art .cat-mark { translate: calc(var(--tx, 0) * 12px) calc(var(--ty, 0) * 9px); transition: translate .3s var(--ease); }
 .app.fx-tilt .profile-art::before { translate: calc(var(--tx, 0) * -16px) calc(var(--ty, 0) * -12px); transition: translate .5s var(--ease); }
 .app.fx-tilt .recipe-art > span { translate: calc(var(--tx, 0) * 10px) calc(var(--ty, 0) * 7px); transition: translate .3s var(--ease); }
@@ -344,7 +364,9 @@
   translate: -120% 0;
   pointer-events: none;
 }
-.app:not(.motion-off) .primary:not(.stop):hover:not(:disabled)::before { translate: 120% 0; transition: translate .7s var(--ease); }
+@media (hover: hover) {
+  .app:not(.motion-off) .primary:not(.stop):hover:not(:disabled)::before { translate: 120% 0; transition: translate .7s var(--ease); }
+}
 .app .primary::after {
   content: '';
   position: absolute;
@@ -448,7 +470,9 @@
   background: color-mix(in srgb, var(--text) 2.5%, transparent);
   transition: border-color .16s var(--ease), background .16s var(--ease);
 }
-.suggestion:hover { border-color: var(--card-border-hover); }
+@media (hover: hover) {
+  .suggestion:hover { border-color: var(--card-border-hover); }
+}
 .suggestion.applied { border-color: color-mix(in srgb, var(--accent) 60%, transparent); background: color-mix(in srgb, var(--accent) 9%, transparent); }
 .suggestion header { display: flex; align-items: flex-start; gap: 9px; }
 .suggestion-icon { width: 30px; height: 30px; flex: 0 0 auto; display: grid; place-items: center; border-radius: 9px; color: var(--hero-ink); background: color-mix(in srgb, var(--accent) 16%, transparent); }

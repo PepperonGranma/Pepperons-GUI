@@ -61,6 +61,11 @@ async function main() {
     assert(await evaluate(`(() => { const card=[...document.querySelectorAll('.profile-card')].find(e=>e.querySelector('h3')?.textContent===${JSON.stringify(name)}); const button=[...(card?.querySelectorAll('button')||[])].find(e=>e.textContent.trim()===${JSON.stringify(action)} || e.getAttribute('aria-label')===${JSON.stringify(action)}); if(!button)return false; button.click(); return true })()`), `Missing ${action} for ${name}`)
     await delay(150)
   }
+  const answerDeletion = async (label) => {
+    await wait(`Boolean(document.querySelector('[role="alertdialog"]'))`, 'deletion question')
+    await evaluate(`[...document.querySelectorAll('[role="alertdialog"] button')].find(e=>e.textContent===${JSON.stringify(label)}).click()`)
+    await wait(`!document.querySelector('[role="alertdialog"]')`, 'deletion answer')
+  }
   const renameProfile = async (name, next) => {
     await clickProfileAction(name, 'Rename')
     assert(await evaluate(`(() => { const input=document.querySelector('.profile-rename-form input'); if(!input)return false; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,${JSON.stringify(next)}); input.dispatchEvent(new Event('input',{bubbles:true})); input.form.requestSubmit(); return true })()`), `Missing rename editor for ${name}`)
@@ -288,8 +293,8 @@ async function main() {
     assert.equal(await evaluate(`JSON.parse(localStorage.getItem('scrcpy-studio:config')).serial`), selectedBeforeLoad, 'Loading a profile changed the selected device')
     assert((await evaluate(`JSON.parse(localStorage.getItem('scrcpy-studio:config')).extras['--future-option']`)) === 'future:value')
 
-    await evaluate(`window.confirm=()=>true`)
     await clickProfileAction('Legacy', 'Delete Legacy')
+    await answerDeletion('Delete')
     await wait(`document.querySelectorAll('.profile-card').length===0`, 'legacy profile deletion')
     await nav('Studio')
     await clickText('Balanced')
@@ -343,11 +348,11 @@ async function main() {
     await cancelRename()
     assert(await evaluate(`[...document.querySelectorAll('.profile-card h3')].some(e=>e.textContent==='Profile 2')`))
 
-    await evaluate(`window.confirm=()=>false`)
     await clickProfileAction('Road Rig', 'Delete Road Rig')
+    await answerDeletion('Cancel')
     assert.equal(await evaluate(`document.querySelectorAll('.profile-card').length`), 2, 'Cancelled profile deletion still deleted data')
-    await evaluate(`window.confirm=()=>true`)
     await clickProfileAction('Road Rig', 'Delete Road Rig')
+    await answerDeletion('Delete')
     await wait(`document.querySelectorAll('.profile-card').length===1`, 'confirmed profile deletion')
     await clickText('Save as new profile')
     await wait(`document.querySelectorAll('.profile-card').length===2`, 'replacement profile save')

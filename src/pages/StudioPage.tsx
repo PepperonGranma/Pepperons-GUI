@@ -1,7 +1,8 @@
-import { useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { Activity, AudioLines, Check, CircleDot as Record, Command, Copy, Download, Gauge, ListFilter, Monitor, Play, RefreshCw, Save, SlidersHorizontal, Smartphone, Square, Terminal, Unplug, Usb, Video, Wifi, X } from 'lucide-react'
 import { api } from '../api'
 import { SuggestedSetups } from '../SuggestedSetups'
+import { TextInput } from '../TextInput'
 import type { SetupSuggestion } from '../suggestions.mjs'
 import { isNewerVersion } from '../../electron/command-constraints.mjs'
 import { BrandMark, type PageBaseProps, Spec, StatusTag, CapabilityState, SessionDuration, SectionCard, Field, Select, Switch, EmptyState, ShieldMark } from '../controls'
@@ -15,7 +16,7 @@ const DISMISSED_APP_UPDATE_KEY = 'scrcpy-studio:dismissed-app-update'
 export function StudioPage(props: PageBaseProps & {
   runtime: RuntimeStatus | null; appUpdate: AppUpdateStatus | null; devices: Device[]; device?: Device; capabilities: DeviceCapabilities | null; capabilitiesLoading: boolean; capabilitiesError: string; session: SessionState; args: string[]; commandText: string;
   logs: LogEntry[]; loading: boolean; installing: boolean; installProgress: { progress: number; message: string }; preset: string;
-  wifiAddress: string; onWifiAddress(value: string): void; onConnect(): void; onInstall(): void; onChoose(): void;
+  wifiAddress: string; onWifiAddress(value: string): void; onConnect(): Promise<string>; onInstall(): void; onChoose(): void;
   onToggleSession(): void; onCopy(): void; onPreset(name: string): void; onNavigate(id: NavId): void; onSaveProfile(): void; onRefresh(): void; onApplySuggestion(suggestion: SetupSuggestion): void
 }) {
   const { config, update, runtime, appUpdate, devices, device, capabilities, capabilitiesLoading, capabilitiesError, session, args, commandText, logs, installing, installProgress, preset,
@@ -55,15 +56,31 @@ export function StudioPage(props: PageBaseProps & {
     const result = await api.adbAction(action, { serial: config.serial, ...payload }).catch((error) => ({ code: 1, output: error.message }))
     addLog(result.code === 0 ? 'success' : 'error', result.output)
     if (result.code === 0) onRefresh()
+    return result.code === 0 ? '' : result.output || 'The command failed — see activity.'
+  }
+  // What went wrong with the address or the pairing code, shown beside the field it is about.
+  const [wifiError, setWifiError] = useState('')
+  const [pairError, setPairError] = useState('')
+  const wifiField = useRef<HTMLInputElement>(null)
+  const pairField = useRef<HTMLInputElement>(null)
+  async function connect() {
+    const error = wifiAddress.trim() ? await onConnect() : 'Enter the phone’s IP address first.'
+    setWifiError(error)
+    if (error) wifiField.current?.focus()
+  }
+  async function pair() {
+    const error = await deviceAction('pair', { address: wifiAddress.trim(), code: pairCode.trim() })
+    setPairError(error)
+    if (error) pairField.current?.focus()
   }
   return <div className="page studio-page professional-dashboard">
     <header className="dashboard-header" data-tilt="1">
       <div><span className="kicker">DEVICE CONTROL</span><h1>Pepperon GUI</h1><p>{headline}</p>
         <div className="hero-chips" aria-label="Current setup">
           <span className="hero-chip">{device?.connection === 'Wi-Fi' ? <Wifi /> : <Usb />}<strong>{device ? deviceName : 'No device'}</strong>{device && <>{device.connection}</>}</span>
-          <button type="button" className="hero-chip" title="Open video settings" onClick={() => onNavigate('video')}><Video />{config.videoEnabled ? <><strong>{config.videoCodec.toUpperCase()}</strong>{config.maxSize ? `${config.maxSize}px` : 'Native'} · {config.maxFps || 'Unlimited'} fps · {config.videoBitRate}</> : <strong>Video off</strong>}</button>
-          <button type="button" className="hero-chip" title="Open audio settings" onClick={() => onNavigate('audio')}><AudioLines />{config.audioEnabled && capabilities?.audio.forwardingSupported !== false ? <><strong>{config.audioCodec.toUpperCase()}</strong>{config.audioSource}</> : <strong>Audio off</strong>}</button>
-          {config.recordingEnabled && <button type="button" className="hero-chip recording" title="Open recording settings" onClick={() => onNavigate('recording')}><Record /><strong>{session.running ? 'Recording' : 'Recording armed'}</strong>{config.recordFormat.toUpperCase()}</button>}
+          <button type="button" className="hero-chip" aria-description="Open video settings" data-tip="Open video settings" onClick={() => onNavigate('video')}><Video />{config.videoEnabled ? <><strong>{config.videoCodec.toUpperCase()}</strong>{config.maxSize ? `${config.maxSize}px` : 'Native'} · {config.maxFps || 'Unlimited'} fps · {config.videoBitRate}</> : <strong>Video off</strong>}</button>
+          <button type="button" className="hero-chip" aria-description="Open audio settings" data-tip="Open audio settings" onClick={() => onNavigate('audio')}><AudioLines />{config.audioEnabled && capabilities?.audio.forwardingSupported !== false ? <><strong>{config.audioCodec.toUpperCase()}</strong>{config.audioSource}</> : <strong>Audio off</strong>}</button>
+          {config.recordingEnabled && <button type="button" className="hero-chip recording" aria-description="Open recording settings" data-tip="Open recording settings" onClick={() => onNavigate('recording')}><Record /><strong>{session.running ? 'Recording' : 'Recording armed'}</strong>{config.recordFormat.toUpperCase()}</button>}
         </div></div>
       <div className="dashboard-header-actions">
         <span className={`session-status status-${session.status}`}><i />{stateLabel}</span>
@@ -76,7 +93,7 @@ export function StudioPage(props: PageBaseProps & {
       <div className="setup-icon"><Download size={19} /></div>
       <div><strong>Pepperon GUI {appUpdate.latestVersion} is available</strong><span>You have {appUpdate.currentVersion}. Download the installer from the release page, close Pepperon GUI, then run it. Your settings and profiles stay.</span></div>
       <button className="primary small" onClick={() => { api.openExternal(appUpdate.releaseUrl).catch(() => undefined) }}>Get the update</button>
-      <button className="icon-button tiny" aria-label="Dismiss Pepperon GUI update notice" title="Not now" onClick={dismissAppUpdate}><X size={14} /></button>
+      <button className="icon-button tiny" aria-label="Dismiss Pepperon GUI update notice" data-tip="Not now" onClick={dismissAppUpdate}><X size={14} /></button>
     </section>}
 
     {runtime?.installed && updateAvailable && dismissedUpdate !== runtime.latestVersion && <section className="runtime-setup-bar update">
@@ -84,7 +101,7 @@ export function StudioPage(props: PageBaseProps & {
       <div><strong>Scrcpy {runtime.latestVersion} is available</strong><span>You have {runtime.installedVersion}. {!managedRuntime ? 'This copy was chosen manually, so update it outside the app.' : sessionBusy ? 'Stop mirroring to update.' : 'The update comes from the official release and is verified before it replaces the current runtime.'}</span></div>
       {managedRuntime && <button className="primary small" onClick={onInstall} disabled={installing || sessionBusy}>{installing ? `${installProgress.progress}%` : 'Update runtime'}</button>}
       <button className="secondary" onClick={() => { api.openExternal(runtime.releaseUrl).catch(() => undefined) }}>Release notes</button>
-      <button className="icon-button tiny" aria-label="Dismiss update notice" title="Not now" onClick={dismissUpdate}><X size={14} /></button>
+      <button className="icon-button tiny" aria-label="Dismiss update notice" data-tip="Not now" onClick={dismissUpdate}><X size={14} /></button>
       {installing && <div className="runtime-progress"><span style={{ width: `${installProgress.progress}%` }} /></div>}
     </section>}
 
@@ -98,7 +115,7 @@ export function StudioPage(props: PageBaseProps & {
     <div className="overview-grid">
       <ConnectionVisual device={device} session={session} action={<SessionButton session={session} canStart={Boolean(runtime?.installed && usableDevice)} onClick={onToggleSession} className="connection-go-live" />} />
 
-      <SectionCard title="Connected device" kicker="HARDWARE" icon={<Smartphone size={18} />} action={<button className="icon-button tiny" onClick={onRefresh} title="Refresh device and capabilities"><RefreshCw size={14} /></button>}>
+      <SectionCard title="Connected device" kicker="HARDWARE" icon={<Smartphone size={18} />} action={<button className="icon-button tiny" onClick={onRefresh} aria-label="Refresh device and capabilities" data-tip="Refresh device and capabilities"><RefreshCw size={14} /></button>}>
         {device ? <div className="device-summary">
           <div className="device-glyph"><Smartphone size={24} /></div>
           <div className="device-primary"><h3>{hardware?.manufacturer ? `${hardware.manufacturer} ` : ''}{hardware?.model || device.model}</h3><span>{hardware?.androidVersion ? `Android ${hardware.androidVersion}` : 'Android version unknown'}{hardware?.sdk ? ` · API ${hardware.sdk}` : ''}</span></div>
@@ -135,8 +152,8 @@ export function StudioPage(props: PageBaseProps & {
     <SuggestedSetups config={config} capabilities={capabilities} device={device} loading={capabilitiesLoading} onApply={onApplySuggestion} />
 
     <div className="control-grid">
-      <SectionCard title="Quick video" kicker="CONFIGURATION" icon={<Gauge size={18} />} action={<button className="icon-button tiny" onClick={onSaveProfile} title="Save current profile"><Save size={14} /></button>}>
-        <div className="preset-compact">{QUICK_PRESETS.map((item) => <button className={preset === item.name ? 'active' : ''} key={item.name} onClick={() => onPreset(item.name)}>{item.label}</button>)}</div>
+      <SectionCard title="Quick video" kicker="CONFIGURATION" icon={<Gauge size={18} />} action={<button className="icon-button tiny" onClick={onSaveProfile} aria-label="Save current profile" data-tip="Save current profile"><Save size={14} /></button>}>
+        <div className="preset-compact" role="group" aria-label="Quick presets">{QUICK_PRESETS.map((item) => <button aria-pressed={preset === item.name} className={preset === item.name ? 'active' : ''} key={item.name} onClick={() => onPreset(item.name)}>{item.label}</button>)}</div>
         <div className="field-grid triple"><Select label="Codec" value={config.videoCodec} onChange={(value) => update('videoCodec', value as StudioConfig['videoCodec'])} options={[['h264','H.264'],['h265','H.265'],['av1','AV1'],['vp8','VP8'],['vp9','VP9']]} /><Field flag="--max-fps" label="Max FPS" value={config.maxFps} onChange={(value) => update('maxFps', value)} /><Field flag="--video-bit-rate" label="Bitrate" value={config.videoBitRate} onChange={(value) => update('videoBitRate', value)} /></div>
       </SectionCard>
 
@@ -147,12 +164,14 @@ export function StudioPage(props: PageBaseProps & {
       <SectionCard title="Connection" kicker="ADB" icon={device?.connection === 'Wi-Fi' ? <Wifi size={18} /> : <Usb size={18} />}>
         <div className="device-list compact-list">{devices.map((item) => <button key={item.serial} className={config.serial === item.serial ? 'selected' : ''} onClick={() => update('serial', item.serial)}><span className="device-icon"><Smartphone size={17} /></span><span><strong>{item.model}</strong><small>{item.serial}</small></span><StatusTag state={item.state} label={item.connection} /></button>)}</div>
         {!devices.length && <EmptyState icon={<Unplug />} title="No devices" text="Connect by USB or enter a Wi-Fi ADB address below." />}
-        <div className="wifi-connect"><label><Wifi size={15} /><input aria-label="Wi-Fi ADB address" value={wifiAddress} onChange={(event) => onWifiAddress(event.target.value)} placeholder="IP:port" /></label><button onClick={onConnect}>Connect</button></div>
-        <div className="pair-row"><input aria-label="Pairing code" value={pairCode} onChange={(event) => setPairCode(event.target.value)} placeholder="Pairing code" /><button onClick={() => deviceAction('pair', { address: wifiAddress.trim(), code: pairCode.trim() })} disabled={!wifiAddress.trim() || !pairCode.trim()}>Pair</button><button onClick={() => deviceAction('tcpip', { port: 5555 })} disabled={!usableDevice}>Enable TCP/IP</button>{device?.connection === 'Wi-Fi' && <button onClick={() => deviceAction('disconnect', { address: device.serial })}>Disconnect</button>}</div>
+        <div className="wifi-connect"><label><Wifi size={15} /><TextInput ref={wifiField} aria-label="Wi-Fi ADB address" aria-invalid={wifiError ? true : undefined} aria-describedby={wifiError ? 'wifi-error' : undefined} value={wifiAddress} onChange={(event) => { setWifiError(''); onWifiAddress(event.target.value) }} placeholder="IP:port" /></label><button onClick={connect}>Connect</button></div>
+        {wifiError && <p className="inline-error" id="wifi-error" role="alert">{wifiError}</p>}
+        <div className="pair-row"><TextInput ref={pairField} aria-label="Pairing code" aria-invalid={pairError ? true : undefined} aria-describedby={pairError ? 'pair-error' : undefined} value={pairCode} onChange={(event) => { setPairError(''); setPairCode(event.target.value) }} placeholder="Pairing code" /><button onClick={pair} disabled={!wifiAddress.trim() || !pairCode.trim()}>Pair</button><button onClick={() => deviceAction('tcpip', { port: 5555 })} disabled={!usableDevice}>Enable TCP/IP</button>{device?.connection === 'Wi-Fi' && <button onClick={() => deviceAction('disconnect', { address: device.serial })}>Disconnect</button>}</div>
+        {pairError && <p className="inline-error" id="pair-error" role="alert">{pairError}</p>}
         <div className="automation-switches"><Switch label="Auto-start when a device connects" checked={config.autoStartOnConnect} onChange={(value) => update('autoStartOnConnect', value)} /><Switch label="Reconnect when selected device returns" checked={config.autoReconnect} onChange={(value) => update('autoReconnect', value)} /></div>
       </SectionCard>
 
-      <SectionCard className="command-card" title="Command preview" kicker="LATEST DESIRED CONFIG" icon={<Terminal size={18} />} action={<button className="icon-button tiny" onClick={onCopy} title="Copy command" aria-label="Copy command"><Copy size={14} /></button>}>
+      <SectionCard className="command-card" title="Command preview" kicker="LATEST DESIRED CONFIG" icon={<Terminal size={18} />} action={<button className="icon-button tiny" onClick={onCopy} data-tip="Copy command" aria-label="Copy command"><Copy size={14} /></button>}>
         <div className="command-preview"><span className="prompt">$</span><code>{commandText}</code></div>
         <div className="command-stats"><span><Command size={13} />{args.length} active arguments</span><span><ShieldMark />argument-array execution</span>{runtime?.installedVersion && <span className="runtime-version"><Terminal size={13} />scrcpy {runtime.installedVersion}</span>}</div>
         <button className="full secondary" onClick={() => onNavigate('options')}><ListFilter size={16} />Open all commands</button>

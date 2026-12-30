@@ -13,4 +13,5 @@ export default defineConfig({
   plugins: [react(), productionCsp()],
   base: './',
   server: { port: 5173, strictPort: true },
+  build: { rolldownOptions: { input: ['index.html', 'tray.html'] } },
 })

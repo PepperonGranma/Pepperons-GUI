@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from 'react'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import mascot from './assets/pepperon.webp'
+import { keepFocusInside, useModal } from './overlay'
 import type { NavId } from './types'
 import {
   ArrowLeft, ArrowRight, AudioLines, Check, Command, Gamepad2, Monitor,
@@ -108,7 +109,9 @@ function TourScene({ scene }: { scene: TourStep['scene'] }) {
 export function FirstRunTour({ open, autoPlay = false, onNavigate, onFinish }: { open: boolean; autoPlay?: boolean; onNavigate?(page: NavId): void; onFinish(): void }) {
   const [step, setStep] = useState(0)
   const [playing, setPlaying] = useState(false)
+  const overlay = useRef<HTMLDivElement>(null)
   const dialog = useRef<HTMLDivElement>(null)
+  useModal(overlay, open)
   const current = TOUR_STEPS[step]
 
   useEffect(() => {
@@ -148,20 +151,11 @@ export function FirstRunTour({ open, autoPlay = false, onNavigate, onFinish }: {
   if (!open) return null
   const Icon = current.icon
   const last = step === TOUR_STEPS.length - 1
-  const keepFocusInside = (event: ReactKeyboardEvent<HTMLDivElement>) => {
-    if (event.key !== 'Tab') return
-    const controls = [...(dialog.current?.querySelectorAll<HTMLElement>('button:not(:disabled)') || [])]
-    if (!controls.length) return
-    const first = controls[0]
-    const final = controls[controls.length - 1]
-    if (event.shiftKey && document.activeElement === first) { event.preventDefault(); final.focus() }
-    else if (!event.shiftKey && document.activeElement === final) { event.preventDefault(); first.focus() }
-  }
 
-  return <div className="first-run-tour" role="presentation">
+  return <div className="first-run-tour" role="presentation" ref={overlay}>
     <div className="tour-backdrop" />
-    <div className="tour-dialog" ref={dialog} role="dialog" aria-modal="true" aria-labelledby="tour-title" onKeyDown={keepFocusInside}>
-      <button className="tour-close" data-tour-focus type="button" onClick={onFinish} aria-label="Skip feature tour" title="Skip tour"><X /></button>
+    <div className="tour-dialog" ref={dialog} role="dialog" aria-modal="true" aria-labelledby="tour-title" onKeyDown={(event) => keepFocusInside(dialog.current, event)}>
+      <button className="tour-close" data-tour-focus type="button" onClick={onFinish} aria-label="Skip feature tour" data-tip="Skip tour"><X /></button>
       <div className="tour-visual"><TourScene scene={current.scene} /></div>
       <div className="tour-copy" key={step}>
         <div className="tour-kicker"><Icon /><span>{current.kicker}</span></div>
@@ -176,7 +170,7 @@ export function FirstRunTour({ open, autoPlay = false, onNavigate, onFinish }: {
         </div>
         <span className="tour-count">{String(step + 1).padStart(2, '0')} / {String(TOUR_STEPS.length).padStart(2, '0')}</span>
         <div className="tour-nav">
-          {!last && <button className="tour-play" type="button" aria-pressed={playing} onClick={() => setPlaying((value) => !value)} title={playing ? 'Pause the tour' : 'Let the tour play by itself'}>{playing ? <Pause /> : <Play />}<span>{playing ? 'Pause' : 'Play tour'}</span></button>}
+          {!last && <button className="tour-play" type="button" aria-pressed={playing} onClick={() => setPlaying((value) => !value)} aria-description={playing ? 'Pause the tour' : 'Let the tour play by itself'} data-tip={playing ? 'Pause the tour' : 'Let the tour play by itself'}>{playing ? <Pause /> : <Play />}<span>{playing ? 'Pause' : 'Play tour'}</span></button>}
           {step > 0 ? <button className="tour-back" type="button" onClick={() => goTo(step - 1)}><ArrowLeft />Back</button> : <button className="tour-skip" type="button" onClick={onFinish}>Skip tour</button>}
           <button className="tour-next" type="button" onClick={() => last ? onFinish() : goTo(step + 1)}>{last ? <><Check />Enter the control room</> : <>Next<ArrowRight /></>}</button>
         </div>

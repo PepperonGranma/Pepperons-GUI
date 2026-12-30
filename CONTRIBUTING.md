@@ -16,5 +16,14 @@ For command metadata, distinguish scrcpy parser rules from device capability and
 the tagged upstream parser source. See
 [docs/COMMAND-CONSTRAINTS.md](docs/COMMAND-CONSTRAINTS.md).
 
+## Interface controls
+
+The app draws every control itself. Use `Field`, `TextInput`, `Select`, `Switch`,
+`Slider`, `Segmented`, `ColorField`, `Disclosure` and `ConfirmDialog` from `src/`, and
+`data-tip` for a tooltip. `src/reset.css` is the only reset; it loads first, through
+`src/all-styles.ts`. `test/own-controls.test.mjs`, part of `npm test`, fails when a
+browser or Electron control, message box or hover style for touch screens comes back.
+The file window, notifications and the window frame stay with Windows.
+
 By submitting a contribution, you agree that it is licensed under this project's
 [Apache License 2.0](LICENSE).
