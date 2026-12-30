@@ -7,13 +7,13 @@ own licenses and are not relicensed by this project.
 
 | Component | Version | License | Packaged notice |
 | --- | ---: | --- | --- |
-| [Electron](https://github.com/electron/electron) | 45.6.1 | MIT | `LICENSE.electron.txt` beside the installed executable |
-| Chromium and Electron runtime components | Electron 45.6.1 distribution | Multiple | `LICENSES.chromium.html` beside the executable |
-| Node.js | Electron 45.6.1 distribution | MIT and bundled notices | Node.js section of `LICENSES.chromium.html` |
+| [Electron](https://github.com/electron/electron) | 45.8.3 | MIT | `LICENSE.electron.txt` beside the installed executable |
+| Chromium and Electron runtime components | Electron 45.8.3 distribution | Multiple | `LICENSES.chromium.html` beside the executable |
+| Node.js | Electron 45.8.3 distribution | MIT and bundled notices | Node.js section of `LICENSES.chromium.html` |
 | React, React DOM, Scheduler | 19.3.1 / 19.3.1 / 0.28.0 | MIT | `licenses/react-MIT.txt` |
-| Lucide React | 1.87.0 | ISC | `licenses/lucide-ISC.txt` |
+| Lucide React | 1.97.0 | ISC | `licenses/lucide-ISC.txt` |
 | Feather icon designs incorporated by Lucide | 4.29.2 lineage | MIT | `licenses/feather-MIT.txt` |
-| adm-zip | 0.6.1 | MIT | `licenses/adm-zip-MIT.txt` |
+| adm-zip | 0.7.2 | MIT | `licenses/adm-zip-MIT.txt` |
 
 The Lucide notice lists the icons derived from Feather and carries Feather's MIT
 license for them. The separate Feather MIT notice, including its 2013–2023 Cole
