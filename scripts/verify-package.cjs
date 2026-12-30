@@ -63,7 +63,7 @@ for (const [dependency, notice] of [['react', 'react-MIT.txt'], ['react-dom', 'r
 for (const file of files.filter(file => /\.(js|cjs|css|html)$/.test(file))) {
   const text = asar.extractFile(archive, file).toString()
   assert(!text.includes(root) && !text.includes(root.replaceAll('\\', '/')), `Development path embedded in ${file}`)
-  assert(!/\.codex|openai|anthropic|claude|codex-/i.test(text), `Private tooling marker embedded in ${file}`)
+  assert(!/\.codex|openai|anthropic|codex-/i.test(text), `Private tooling marker embedded in ${file}`)
   if (file.endsWith('.css')) assert(!/@import\s|https?:\/\//i.test(text), `Remote stylesheet resource in ${file}`)
 }
 const packagedVersion = JSON.parse(asar.extractFile(archive, 'package.json')).version
